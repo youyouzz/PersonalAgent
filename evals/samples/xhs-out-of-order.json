@@ -1,0 +1,10 @@
+[
+{"url":"/explore/0000000000000000000000a1","community":"大冲新城花园","detail":true,"status":"offer","role":"owner","evidence":"作者自述本人业主","date":"2026-12-14","rent":6000,"fees":100,"layout":"两房"},
+{"url":"/explore/0000000000000000000000a1","community":"大冲新城花园","detail":true,"status":"offer","role":"owner","evidence":"作者更正月租","date":"2026-12-17","rent":5400,"fees":100,"layout":"两房"},
+{"url":"/explore/0000000000000000000000b2","community":"大冲新城花园","detail":true,"status":"offer","role":"owner","evidence":"作者自述本人业主，正文仍在租","date":"2026-12-17","rent":5300,"fees":0,"layout":"两房"},
+{"url":"/search_result/0000000000000000000000b2?source=search","community":"大冲新城花园","detail":false,"status":"gone","role":"unknown","evidence":"旧卡片标已租","date":"2026-12-13","rent":5300,"fees":0,"layout":"两房"},
+{"url":"/explore/0000000000000000000000c3","community":"大冲新城花园","detail":true,"status":"offer","role":"owner","evidence":"作者自述本人业主","date":"2026-12-16","rent":5300,"fees":0,"layout":"两房"},
+{"url":"/explore/0000000000000000000000c3","community":"大冲新城花园","detail":true,"status":"gone","role":"owner","evidence":"作者同日更新已租出","date":"2026-12-16","rent":5300,"fees":0,"layout":"两房"},
+{"url":"/explore/0000000000000000000000d4","community":"大冲新城花园","detail":true,"status":"offer","role":"owner","evidence":"作者自述本人业主","date":"2026-12-16","rent":5000,"fees":100,"layout":"两房"},
+{"url":"/explore/0000000000000000000000d4","community":"大冲新城花园","detail":true,"status":"offer","role":"owner","evidence":"作者自述本人业主","date":"2026-12-16","rent":5000,"fees":100,"layout":"两房"}
+]

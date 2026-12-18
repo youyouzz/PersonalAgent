@@ -1,0 +1,19 @@
+{
+  "schema": "personal-agent/1",
+  "sources": {
+    "xiaohongshu": {
+      "description": "小红书站内搜索与读帖，按授权能力选择路径，校验只读调用和来源回执",
+      "entry": "xhs_source.py",
+      "guide": "hosts.md",
+      "actions": ["search", "read"]
+    }
+  },
+  "skills": {
+    "xhs-rent": {
+      "description": "筛选业主自租与可引荐新签的线索，按需记录费用和个人跟进",
+      "entry": "scripts/search.py",
+      "guide": "SKILL.md",
+      "sources": ["xiaohongshu"]
+    }
+  }
+}

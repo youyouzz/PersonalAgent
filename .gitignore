@@ -1,0 +1,12 @@
+# Generated files and local state
+__pycache__/
+*.py[cod]
+.DS_Store
+.venv/
+dist/
+.env
+.env.*
+*.jsonl
+*.sqlite*
+*.db
+.private/
