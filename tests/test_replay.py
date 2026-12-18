@@ -18,6 +18,8 @@ from core.catalog import bundle, load
 sys.path.pop(0)
 
 SKILL = ROOT / "skills/xhs-rent"
+FIXTURES = ROOT / "tests/fixtures"
+SCENARIO = ROOT / "tests/scenarios/xhs-rent"
 NOTE = "a" * 24
 OTHER = "b" * 24
 BASE = {"url": "/explore/" + NOTE, "community": "大冲新城花园", "detail": True,
@@ -214,7 +216,7 @@ class PortableTest(unittest.TestCase):
         self.assertNotIn("follow_up", changes["变化"][0])
 
     def test_original_counterexample_fixtures(self):
-        path = ROOT / "evals/samples/xhs-out-of-order.json"
+        path = FIXTURES / "xhs-out-of-order.json"
         records = json.loads(path.read_text(encoding="utf-8"))
         first = self.call("rank", *TODAY, "--budget", "5600", data=records)
         last = self.call("rank", *TODAY, "--budget", "5600", data=records[::-1])
@@ -229,7 +231,7 @@ class PortableTest(unittest.TestCase):
         row = self.call("rank", *TODAY, data=batch)["分组"]["优先询问"][0]
         self.assertEqual(row["monthly_total"], 5500)
         for fact in ("r1-facts.json", "r2-facts.json", "r3-facts.json"):
-            data = json.loads((ROOT / "evals/002-直签判断" / fact).read_text(encoding="utf-8"))
+            data = json.loads((SCENARIO / fact).read_text(encoding="utf-8"))
             self.save(fact[:2], data, "--budget", "5600")
         report = self.call("view", *TASK, *TODAY)
         self.assertEqual(report["候选"]["dc0000000000000000000001"]["monthly_total"], 5500)
@@ -238,7 +240,7 @@ class PortableTest(unittest.TestCase):
 
     def test_source_failures_are_not_empty_and_keep_history(self):
         self.save("first", [CHEAPER])
-        failures = json.loads((ROOT / "evals/samples/xhs-failures.json").read_text(encoding="utf-8"))
+        failures = json.loads((FIXTURES / "xhs-failures.json").read_text(encoding="utf-8"))
         by_state = {r["status"]: r for r in failures}
         for status, raw in by_state.items():
             out = self.call("rank", *TODAY, data=raw)
@@ -252,19 +254,18 @@ class PortableTest(unittest.TestCase):
                   "results": [by_state["blocked"], by_state["empty"]]}, fails=True)
 
     def test_all_receipt_fixtures_and_failed_target_erasure(self):
-        folder = ROOT / "evals/002-直签判断"
         def render(command, index):
-            return subprocess.check_output([sys.executable, "-B", str(folder / "replay.py"),
+            return subprocess.check_output([sys.executable, "-B", str(SCENARIO / "replay.py"),
                                             command, str(index)], cwd=self.root, text=True)
 
         cumulative = []
         self.assertNotIn("{{", render("prompt", 4))
         for index, detail_count in enumerate([5, 4, 1], 1):
-            raw = (folder / f"r{index}-receipts.json").read_text(encoding="utf-8").strip()
+            raw = (SCENARIO / f"r{index}-receipts.json").read_text(encoding="utf-8").strip()
             prompt = render("prompt", index)
             self.assertEqual(prompt.count(raw), 1)
             self.assertNotIn("{{", prompt)
-            cumulative.extend(json.loads((folder / f"r{index}-facts.json").read_text()))
+            cumulative.extend(json.loads((SCENARIO / f"r{index}-facts.json").read_text()))
             self.assertEqual(len(cumulative), (6, 12, 15)[index - 1])
             self.assertEqual(json.loads(render("facts", index)), cumulative)
             data = json.loads(raw)
@@ -280,7 +281,7 @@ class PortableTest(unittest.TestCase):
         self.assertEqual(export, self.call("export", "--task", "restored"))
 
     def test_non_rental_source_does_not_require_rental_fields(self):
-        raw = (ROOT / "evals/samples/furniture.json").read_text(encoding="utf-8")
+        raw = (FIXTURES / "furniture.json").read_text(encoding="utf-8")
         for r in json.loads(raw):
             run = subprocess.run([sys.executable, "-B", str(self.package / "scripts/sources/xiaohongshu/xhs_source.py"),
                                   "validate"], input=json.dumps(r), text=True, capture_output=True,
@@ -290,7 +291,7 @@ class PortableTest(unittest.TestCase):
 
     def test_decisions_from_incremental_receipts_with_user_feedback(self):
         def batch(round_id, facts):
-            path = ROOT / "evals/002-直签判断" / f"r{round_id}-receipts.json"
+            path = SCENARIO / f"r{round_id}-receipts.json"
             return {"schema": "rent-batch/1", "results": json.loads(path.read_text()), "facts": facts}
 
         def offer(index, role, rent, fees, **extra):

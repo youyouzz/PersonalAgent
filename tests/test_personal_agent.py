@@ -50,7 +50,7 @@ class PersonalAgentTest(unittest.TestCase):
         self.assertFalse((self.tmp / ".local").exists())
 
     def test_platform_works_without_a_rental_task(self):
-        records = json.loads((ROOT / "evals/samples/furniture.json").read_text(encoding="utf-8"))
+        records = json.loads((ROOT / "tests/fixtures/furniture.json").read_text(encoding="utf-8"))
         for record in records:
             result = self.run_json("source", "xiaohongshu", "validate", data=record)
             self.assertEqual(result["items"], record["items"])

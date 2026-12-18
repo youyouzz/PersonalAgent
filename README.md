@@ -2,7 +2,7 @@
 
 把你常用的平台接给现有的 AI 助手。**平台源负责读取，技能负责判断，个人工作区保留你明确要求记住的进度。** 换助手时，只要能访问同一工作区，就能继续上次的任务。
 
-目前支持一个平台源 [小红书](sources/xiaohongshu/) 和一个完整技能 [xhs-rent](skills/xhs-rent/SKILL.md)。同一个小红书源也能处理[二手家具样例](evals/samples/furniture.json)，不要求输入租金、合同或户型。家具尚无独立技能。
+目前支持一个平台源 [小红书](sources/xiaohongshu/) 和一个完整技能 [xhs-rent](skills/xhs-rent/SKILL.md)。同一个小红书源也能处理[二手家具样例](tests/fixtures/furniture.json)，不要求输入租金、合同或户型。家具尚无独立技能。
 
 ## 从哪里开始
 
@@ -17,7 +17,7 @@ python3 -B agent.py source xiaohongshu route --action search --have host.browser
 
 # 使用租房技能生成检索计划，并回放一批虚构材料
 python3 -B agent.py skill xhs-rent plan --brief --community 大冲新城花园
-python3 -B agent.py skill xhs-rent rank --today 2026-12-18 --budget 5600 < evals/samples/xhs-out-of-order.json
+python3 -B agent.py skill xhs-rent rank --today 2026-12-18 --budget 5600 < tests/fixtures/xhs-out-of-order.json
 ```
 
 `route` 和 `plan` 只生成计划。实际搜索由宿主使用已获准的 CLI、MCP、浏览器或视觉工具完成。服务没有配置时仍可整理用户给的材料。遇到登录、验证码、限流或平台限制，应停止该来源的自动访问。
@@ -30,8 +30,8 @@ python3 -B agent.py skill xhs-rent rank --today 2026-12-18 --budget 5600 < evals
 | [core/](core/) | [能力选择与降级](core/routing.py)、[回执校验与观察编号](core/receipts.py)、[个人工作区](core/workspace.py)、[注册和打包](core/catalog.py) |
 | [sources/](sources/) | 每个平台维护自己的读取动作、许可名单、ID 解析和回执格式。见[小红书接入](sources/xiaohongshu/hosts.md) |
 | [skills/](skills/) | 每项任务维护一套判断规则和操作说明。见[租房跟踪](skills/xhs-rent/references/workflow.md) |
-| [tests/](tests/) 和 [evals/](evals/README.md) | 离线回归、跨轮案例和模型评分卡 |
-| [docs/](docs/) | [架构与实施计划](docs/通用个人助手实施计划.md)、[15 个参考项目](docs/通用个人助手源码取舍.md)、[实测范围](docs/首版验收记录.md)、[租房调研和两轮示例](docs/renting/README.md) |
+| [tests/](tests/) | 离线回归、[测试样例](tests/fixtures/)和[直签多轮回放](tests/scenarios/xhs-rent/README.md) |
+| [docs/](docs/) | [架构与实施计划](docs/通用个人助手实施计划.md)、[15 个参考项目](docs/通用个人助手源码取舍.md)、[实测范围](docs/首版验收记录.md)、[租房核验与跟踪示例](docs/renting/README.md) |
 
 ### 安装和扩展
 
