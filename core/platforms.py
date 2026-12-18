@@ -1,0 +1,312 @@
+"""Shared entry point for read-only adapters. No tool is executed by route or normalize."""
+
+import argparse
+from datetime import datetime, timedelta, timezone
+from importlib import import_module
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+SOURCES = ("taobao", "pinduoduo", "xianyu", "zhihu")
+EXECUTABLES = ("opencli", "zhihu-cli")
+EXPLICIT_EMPTY_VIAS = {"manual", "host.browser"}
+BLOCK = {"NEED_LOGIN", "CAPTCHA", "RATE_LIMITED", "ACCESS_RESTRICTED", "QUOTA_EXCEEDED"}
+FAIL = {"TIMEOUT", "TOOL_ERROR", "TOOL_UNAVAILABLE", "NO_CONTENT", "NOT_FOUND", "BAD_INPUT"}
+SKIP = {"NO_ROUTE", "SOURCE_STOPPED", "SKIPPED", "POLICY_DENIED"}
+ERRORS = {
+    "LOGIN_WALL": "NEED_LOGIN", "AUTH_INVALID": "NEED_LOGIN", "AUTH_REQUIRED": "NEED_LOGIN", "SECURITY_BLOCK": "ACCESS_RESTRICTED",
+    "PLATFORM_BLOCKED": "ACCESS_RESTRICTED", "EMPTY_RESULT": "NO_CONTENT",
+    "BROWSER_CONNECT": "TOOL_UNAVAILABLE", "ADAPTER_LOAD": "TOOL_UNAVAILABLE",
+    "ARGUMENT": "BAD_INPUT",
+}
+EXITS = {2: "BAD_INPUT", 66: "NO_CONTENT", 69: "TOOL_UNAVAILABLE", 75: "TIMEOUT",
+         77: "NEED_LOGIN", 78: "TOOL_UNAVAILABLE"}
+MAX_INPUT = 4_000_000
+
+
+def adapter(source):
+    if source not in SOURCES:
+        raise ValueError("未登记的平台")
+    return import_module(f"sources.{source}.adapter")
+
+
+def read_json(stream):
+    def invalid(_):
+        raise ValueError
+    try:
+        raw = stream.read(MAX_INPUT + 1)
+        if len(raw) <= MAX_INPUT:
+            return json.loads(raw, parse_constant=invalid)
+    except (ValueError, RecursionError):
+        pass
+    raise ValueError("请提供有效的 JSON，最多 400 万字符")
+
+
+def timestamp(value=None):
+    now = datetime.now(timezone.utc)
+    if value is None:
+        return now.isoformat(timespec="seconds")
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt.tzinfo and dt <= now + timedelta(minutes=10):
+            return dt.astimezone(timezone.utc).isoformat()
+    except (ValueError, AttributeError, OverflowError, TypeError):
+        pass
+    raise ValueError("观察时间须为带时区的 ISO 时间，不能在未来")
+
+
+def routes(source, action, params):
+    module = adapter(source)
+    if action not in module.ACTIONS or not isinstance(params, dict):
+        raise ValueError("该平台不支持这个动作")
+    for k in ("query", "target", "city"):
+        value = params.get(k)
+        if value is not None and (not isinstance(value, str) or not value.isprintable()
+                                  or value.lstrip().startswith("-")):
+            raise ValueError("请提供合法的关键词、城市或读取目标")
+    return module.routes(action, params)
+
+
+def capabilities(values):
+    return list(dict.fromkeys(v.strip() for entry in values for v in entry.split(",") if v.strip()))
+
+
+def plan(source, action, params, have):
+    have = capabilities(have)
+    steps = [s for s in routes(source, action, params) if s["via"] in have]
+    return {"source": source, "action": action, "steps": steps,
+            "unavailable": None if steps else "NO_ROUTE"}
+
+
+def _error(module, data, exit_code, via):
+    raw = data.get("error") if isinstance(data, dict) else None
+    code = raw.get("code") if isinstance(raw, dict) else raw
+    if isinstance(data, dict):
+        code = code or data.get("Code") or data.get("code")
+        if str(code) in ("0", "200"):
+            code = None
+    mapped = getattr(module, "ERROR_CODES", {}).get(str(code), ERRORS.get(str(code), str(code)))
+    if mapped in BLOCK:
+        return mapped
+    if via in EXECUTABLES and exit_code in getattr(module, "EXIT_CODES", {}):
+        return module.EXIT_CODES[exit_code]
+    if exit_code == 77:
+        return "NEED_LOGIN"
+    # Some upstream adapters report a challenge as EMPTY_RESULT / COMMAND_EXEC.
+    # Inspect error metadata only, never page or review text. Never return the raw message.
+    if isinstance(raw, dict):
+        detail = " ".join(str(raw.get(k, "")) for k in ("message", "hint"))
+        if re.search(r"captcha|安全验证|验证码|blocked by verification|verification page", detail, re.I):
+            return "CAPTCHA"
+        if re.search(r"blocked this search|risk control|访问受限|风控", detail, re.I):
+            return "ACCESS_RESTRICTED"
+    if mapped in FAIL | SKIP:
+        return mapped
+    if exit_code or raw or (isinstance(data, dict) and (data.get("ok") is False or
+            data.get("isError") is True or (code and "Code" in data))):
+        return EXITS.get(exit_code, "TOOL_ERROR")
+    return None
+
+
+def normalize(source, action, params, via, data, *, observed_at=None, exit_code=0):
+    options = routes(source, action, params)
+    if via not in {"manual", *(s["via"] for s in options)}:
+        raise ValueError("该动作没有此读取路径")
+    if via == "zhihu-mcp" and isinstance(data, dict) and isinstance(data.get("result"), dict):
+        data = data["result"]
+    module = adapter(source)
+    code = _error(module, data, exit_code, via)
+    items, missing = [], []
+    if code in SKIP:
+        status = "not_attempted"
+    elif code:
+        status = "blocked" if code in BLOCK else "failed"
+    elif via in EXPLICIT_EMPTY_VIAS and action in ("search", "reviews") and data == {"empty": True}:
+        status = "empty"
+    else:
+        if isinstance(data, dict) and data.get("ok") is True and "data" in data:
+            data = data["data"]
+        if data not in (None, [], {}):
+            items, missing = module.parse(action, params, data, via)
+        if not items:
+            code, status = "NO_CONTENT", "failed"
+        else:
+            status = "partial" if missing else "ok"
+    attempt = {"via": via, "result": status}
+    if code:
+        attempt["code"] = code
+        missing = missing or [action]
+    # Keep a canonical target only. Raw input URLs can contain tracking and session tokens.
+    target = next((s["open"] for s in options if s.get("open")), None)
+    if action == "search":
+        inputs = dict(params)
+    else:
+        inputs = {"target": target, **({"limit": params["limit"]} if "limit" in params else {})}
+    skipped = status == "not_attempted"
+    return {"schema": "source-result/1", "source": source, "action": action, "input": inputs,
+            "observed_at": timestamp(observed_at), "via": [] if skipped else [via], "status": status,
+            "attempts": [] if skipped else [attempt], "items": items, "missing": missing,
+            "error": {"code": code} if code else None}
+
+
+SCOPE = {"search": {"summary", "card"}, "read": {"body"}, "answers": {"summary"},
+         "sku": {"sku"}, "reviews": {"review"}, "detail": {"detail"}}
+
+
+def validate_result(raw):
+    """Check a normalized receipt again when a host assembles multiple actions."""
+    source, action, status = raw["source"], raw["action"], raw["status"]
+    items, via, missing = raw["items"], raw["via"], raw["missing"]
+    if (raw["schema"] != "source-result/1" or action not in adapter(source).ACTIONS
+            or not all(isinstance(v, list) for v in (items, via, missing))
+            or not all(isinstance(m, str) for m in missing)
+            or not raw.get("observed_at")):
+        raise ValueError("请先通过平台 normalize 整理回执")
+    timestamp(raw["observed_at"])
+    options = routes(source, action, raw["input"])
+    permitted = {s["via"] for s in options} | {"manual"}
+    if any(v not in permitted for v in via):
+        raise ValueError("回执路径不属于该动作")
+    if action != "search" and raw["input"].get("target") not in [s.get("open") for s in options]:
+        raise ValueError("回执目标不是规范链接")
+    if any(not isinstance(i, dict) for i in items):
+        raise ValueError("回执条目须为对象")
+    module = adapter(source)
+    for item in items:
+        if item["scope"] not in SCOPE[action]:
+            raise ValueError("平台动作与证据范围不一致")
+        if hasattr(module, "item_id"):
+            if (item["scope"] != module.SCOPE[action] or module.item_id(item["url"]) != item["item_id"]
+                    or (action != "search" and module.item_id(raw["input"]["target"]) != item["item_id"])):
+                raise ValueError("商品回执与读取目标不一致")
+        else:
+            resolve = module.resolve
+            ref = resolve(item["url"])
+            if (ref["key"] != item["key"] or ref["url"] != item["url"]
+                    or item["scope"] == "card" or (action == "read" and
+                    resolve(raw["input"]["target"])["key"] != item["key"])):
+                raise ValueError("内容回执与原文链接不一致")
+    error = raw["error"]
+    if error is not None and (not isinstance(error, dict) or error.keys() != {"code"}):
+        raise ValueError("错误字段只能保留错误码")
+    if status in ("blocked", "failed", "not_attempted"):
+        if items or not error or error["code"] not in {"blocked": BLOCK, "failed": FAIL, "not_attempted": SKIP}[status]:
+            raise ValueError("失败或受阻回执不应夹带结果")
+    elif status == "empty":
+        if action not in ("search", "reviews") or items or error or len(via) != 1 or via[0] not in EXPLICIT_EMPTY_VIAS:
+            raise ValueError("仅读取来源明确无匹配或无评价时可标空")
+    elif status not in ("ok", "partial") or not items or error or bool(missing) != (status == "partial"):
+        raise ValueError("结果状态与缺项不一致")
+    if status == "not_attempted":
+        if via or raw["attempts"]:
+            raise ValueError("未执行的动作没有读取路径")
+    else:
+        if len(via) != 1:
+            raise ValueError("请为每次实际读取提供一份回执")
+        attempt = {"via": via[0], "result": status}
+        if error:
+            attempt["code"] = error["code"]
+        if raw["attempts"] != [attempt]:
+            raise ValueError("路径与尝试记录不一致")
+    return raw
+
+
+def _zhihu_binary():
+    # Match the official run.sh layout. Never execute a namesake found on PATH.
+    path = os.environ.get("PERSONAL_AGENT_ZHIHU_CLI")
+    if path is None:
+        home = os.environ.get("ZHIHU_CLI_HOME")
+        if not home:
+            if sys.platform == "darwin":
+                base = os.path.expanduser("~/Library/Application Support")
+            elif sys.platform == "linux":
+                base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+            else:
+                return None
+            home = os.path.join(base, "zhihu-cli")
+        path = os.path.join(home, "current", "zhihu-cli")
+    if os.path.isabs(path) and os.path.isfile(path) and os.access(path, os.X_OK):
+        return path
+    return None
+
+
+def execute(source, action, params, via, *, allow_metered=False):
+    """Only execute the argv generated by the trusted local adapter, never one supplied on stdin."""
+    selected = next((s for s in routes(source, action, params) if s["via"] == via), None)
+    argv = (selected or {}).get("argv")
+    if not argv or via not in EXECUTABLES or argv[0] != via:
+        raise ValueError("此路径需要由宿主读取或不可用")
+    if via == "zhihu-cli" and not allow_metered:
+        raise ValueError("知乎可能消耗额度，核对授权后再传 --allow-metered")
+    if via == "zhihu-cli":
+        binary = _zhihu_binary()
+        if not binary:
+            return normalize(source, action, params, via, {"error": "TOOL_UNAVAILABLE"})
+        argv = [binary, *argv[1:]]
+    rc = 0
+    try:
+        p = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, timeout=60, check=False)
+        rc = p.returncode
+        data = json.loads(p.stdout) if p.stdout and len(p.stdout) <= MAX_INPUT else None
+    except subprocess.TimeoutExpired:
+        data = {"error": "TIMEOUT"}
+    except OSError:
+        data = {"error": "TOOL_UNAVAILABLE"}
+    except (ValueError, RecursionError):
+        data = {"error": "TOOL_ERROR"}
+    try:
+        return normalize(source, action, params, via, data, exit_code=rc)
+    except (ValueError, TypeError, KeyError, IndexError):
+        return normalize(source, action, params, via, {"error": "TOOL_ERROR"}, exit_code=rc)
+
+
+def source_main(source, argv):
+    cli = argparse.ArgumentParser(prog=f"source {source}", description="生成只读路径、整理回执或显式执行一次查询")
+    commands = cli.add_subparsers(dest="command", required=True)
+    commands.add_parser("doctor", help="只检查外部命令是否在 PATH 中，不登录或联网")
+    for cmd in ("route", "normalize", "run", "check-call"):
+        op = commands.add_parser(cmd, allow_abbrev=False)
+        op.add_argument("--action", choices=adapter(source).ACTIONS, required=True)
+        op.add_argument("--query")
+        op.add_argument("--target")
+        op.add_argument("--city")
+        op.add_argument("--limit", type=int, help="每次默认 10 项，仅适用于列表动作")
+        if cmd == "route":
+            op.add_argument("--have", action="append", default=[], help="已获准的读取路径，可重复")
+        if cmd in ("normalize", "run"):
+            op.add_argument("--via", required=True)
+        if cmd == "normalize":
+            op.add_argument("--observed-at")
+            op.add_argument("--exit-code", type=int, default=0)
+        if cmd == "run":
+            op.add_argument("--allow-metered", action="store_true", help="已确认可使用知乎额度")
+    a = cli.parse_args(argv)
+    try:
+        params = {k: v for k, v in vars(a).items() if k in ("query", "target", "city", "limit") and v is not None}
+        if getattr(a, "action", None) in ("search", "answers", "reviews"):
+            params.setdefault("limit", 10)
+        if a.command == "doctor":
+            out = {"installed": {x: bool(shutil.which(x)) for x in EXECUTABLES},
+                   "zhihu_cli_configured": bool(_zhihu_binary()), "access_checked": False}
+        elif a.command == "route":
+            out = plan(source, a.action, params, a.have)
+        elif a.command == "check-call":
+            call = read_json(sys.stdin)
+            if call not in routes(source, a.action, params):
+                raise ValueError("调用和已登记的只读路径不一致")
+            out = {"allowed": True}
+        elif a.command == "normalize":
+            out = normalize(source, a.action, params, a.via, read_json(sys.stdin),
+                            observed_at=a.observed_at, exit_code=a.exit_code)
+        else:
+            out = execute(source, a.action, params, a.via, allow_metered=a.allow_metered)
+        print(json.dumps(out, ensure_ascii=False, allow_nan=False))
+    except ValueError as exc:
+        cli.error(str(exc))
+    except (TypeError, KeyError, IndexError, OverflowError):
+        cli.error("请检查工具返回的字段和类型")
+    return 0

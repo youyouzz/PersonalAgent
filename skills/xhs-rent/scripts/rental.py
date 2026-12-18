@@ -11,6 +11,9 @@ from sources.xiaohongshu.xhs_source import note_id, parse_time, sensitive_reason
 
 DEFAULT = "大冲新城花园"
 GROUPS = ("优先询问", "待核", "租客引荐", "排除")
+REFERRAL = "租客引荐"
+SCOPE = {False: "只看业主本人自述可直签的线索，产权与签约方均未核实",
+         True: "业主本人自述及用户明确接受的租客引荐，产权与签约方均未核实"}
 ENUMS = {"status": ("offer", "gone", "wanted", "other"),
          "role": ("owner", "tenant", "relative", "broker", "operator"),
          "contract": ("owner", "operator", "takeover"),
@@ -93,7 +96,9 @@ def normalize(item):
     return row
 
 
-def classify(row, *, community, today, budget=None, layout=None, move_in=None, days=30):
+def classify(row, *, community, today, budget=None, layout=None, move_in=None, days=30,
+             referrals=False):
+    """Owner-only by default. Tenant referrals are an explicit opt-in, never a fallback."""
     reasons, unknowns = [], []
     if row["community"] and row["community"] != community:
         reasons.append("其他小区")
@@ -103,7 +108,9 @@ def classify(row, *, community, today, budget=None, layout=None, move_in=None, d
         reasons.append("经纪或运营方参与")
     if row["contract"] == "takeover":
         reasons.append("需承接旧约")
-    if row["role"] == "tenant" and row["contract"] != "owner":
+    if row["role"] == "tenant" and not referrals:
+        reasons.append("租客转租或引荐，默认只看业主本人")
+    elif row["role"] == "tenant" and row["contract"] != "owner":
         reasons.append("未说明可与业主重签")
     if row["payee"] in ("broker", "operator"):
         reasons.append("经纪或运营方收款")
@@ -145,7 +152,7 @@ def classify(row, *, community, today, budget=None, layout=None, move_in=None, d
     if unknowns:
         return "待核", unknowns
     if row["role"] == "tenant":
-        return "租客引荐", ["租客称可与业主另签，需业主确认"]
+        return REFERRAL, ["租客称可与业主另签，需业主确认"]
     return "优先询问", ["本人自述，尚未核实产权、是否仍在租及实际签约方"]
 
 
@@ -219,14 +226,16 @@ def summarize(rows, *, today, **criteria):
 
 def report(rows, **criteria):
     decisions = summarize(rows, **criteria)
-    groups = {name: [] for name in GROUPS}
+    referrals = criteria.get("referrals", False)
+    groups = {name: [] for name in GROUPS if referrals or name != REFERRAL}
     for row in sorted(decisions.values(), key=lambda r: r["date"] or "", reverse=True):
         groups[row["group"]].append(row)
     related = defaultdict(set)
     for r in rows:
         if r["related"]:
             related[r["related"]].add("/explore/" + r["id"])
-    return {"schema": "rent-rank/1", "输入数": len(rows), "去重笔记数": len(decisions),
+    return {"schema": "rent-rank/1", "范围": SCOPE[referrals], "输入数": len(rows),
+            "去重笔记数": len(decisions),
             "已读详情数": len({r["id"] for r in rows if r["detail"]}), "分组": groups,
             "疑似重复，分帖核对": [sorted(paths) for _, paths in sorted(related.items()) if len(paths) > 1],
             "观察": {fingerprint(r): r for r in sorted(rows, key=fingerprint)}}

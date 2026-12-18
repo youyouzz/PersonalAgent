@@ -5,7 +5,7 @@ from datetime import date
 from sources.xiaohongshu.xhs_source import KEY_PREFIX, VIAS, validate_result
 from core.receipts import fingerprint
 from rental import iso_day, normalize
-from tracking import conditions, feedback, link, track
+from tracking import feedback, link, stored, track
 
 
 def _routes(via):
@@ -61,7 +61,9 @@ def restore(data):
             if kind == "run":
                 rows = [_observation(r) for r in entry["rows"]]
                 coverage = _coverage(entry["coverage"], rows)
-                events, _ = track(events, rows, coverage, conditions(entry["criteria"]), day, entry["run"])
+                # Older exports omit the referral choice. Restore it as the rule they were judged by.
+                entry = {**entry, "criteria": stored(entry["criteria"])}
+                events, _ = track(events, rows, coverage, entry["criteria"], day, entry["run"])
             elif kind == "feedback":
                 events = feedback(events, day, entry["note"], entry["action"], entry["reason"])
             elif kind == "link":

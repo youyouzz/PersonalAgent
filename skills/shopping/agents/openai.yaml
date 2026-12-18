@@ -1,0 +1,4 @@
+interface:
+  display_name: "跨平台购物比价"
+  short_description: "核实同款规格、材质和评价，比较含运费的到手价并按需跟踪变化"
+  default_prompt: "用 $shopping 比较这几款商品，核实同款规格、材质和差评，列出到手价与优惠条件。"

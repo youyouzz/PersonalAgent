@@ -1,19 +1,17 @@
-"""Checks for the repository API, isolated profiles and portable skill bundles."""
+"""Checks for the repository API, local references and isolated profiles."""
 
 import json
 import os
 from pathlib import Path
-import shutil
-import stat
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
-import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from core.catalog import bundle, load
+from core.catalog import load
 from core.receipts import checked_results
 from core.routing import select_paths
 from core.workspace import Store
@@ -110,40 +108,29 @@ class PersonalAgentTest(unittest.TestCase):
         self.env.pop("PERSONAL_AGENT_HOME")
         self.assertEqual(self.run_json(*cmd, "view", "--task", "demo")["最近轮次"], "legacy")
 
-    def test_standalone_bundle_runs_after_checkout_is_removed(self):
-        root = self.tmp / "checkout"
-        for folder in ("core", "sources", "skills"):
-            shutil.copytree(ROOT / folder, root / folder, symlinks=True)
-        for file in ("catalog.json", "agent.py"):
-            shutil.copy(ROOT / file, root)
-        cli = root / "agent.py"
-        first = self.run_json("pack", "xhs-rent", script=cli)
-        self.assertEqual(self.run_json("pack", "xhs-rent", script=cli), first)
-        with zipfile.ZipFile(first["path"]) as z:
-            self.assertFalse(any(stat.S_ISLNK(entry.external_attr >> 16) for entry in z.infolist()))
-            self.assertIn("xhs-rent/scripts/sources/xiaohongshu/hosts.md", z.namelist())
-            self.assertFalse(any(f.endswith(".jsonl") for f in z.namelist()))
-            z.extractall(self.tmp)
-        shutil.rmtree(root)
-        scripts = self.tmp / "xhs-rent/scripts"
-        route = self.run_json("route", "--action", "search", "--query", "沙发",
-                              "--have", "host.browser", script=scripts / "sources/xiaohongshu/xhs_source.py")
-        self.assertEqual(route["steps"][0]["via"], "host.browser")
-        run = self.run_json("track", "--task", "demo", "--run", "first",
-                            data=[], script=scripts / "search.py")
-        self.assertEqual(run["轮次"], "first")
+    def test_local_references_in_skill_and_source_guides(self):
+        for folder in ("skills", "sources"):
+            for doc in (ROOT / folder).rglob("*.md"):
+                for link in re.findall(r"\]\(([^)]+)\)", doc.read_text(encoding="utf-8")):
+                    if link.startswith(("https://", "http://", "#")):
+                        continue
+                    with self.subTest(doc=doc, link=link):
+                        target = (doc.parent / link.split("#")[0]).resolve()
+                        self.assertIn(ROOT, target.parents)
+                        self.assertTrue(target.is_file(), str(target))
 
-    def test_bundle_rejects_external_links(self):
-        folder = self.tmp / "checkout"
-        for sub in ("core", "sources", "skills"):
-            shutil.copytree(ROOT / sub, folder / sub, symlinks=True)
-        shutil.copy(ROOT / "catalog.json", folder)
+    def test_catalog_rejects_entry_outside_its_source(self):
+        source = self.tmp / "sources/demo"
+        source.mkdir(parents=True)
+        (source / "hosts.md").touch()
         outside = self.tmp / "private.py"
-        outside.write_text("# synthetic data")
-        (folder / "skills/xhs-rent/scripts/leak.py").symlink_to(outside)
+        outside.touch()
+        (source / "entry.py").symlink_to(outside)
+        catalog = {"schema": "personal-agent/1", "skills": {},
+                   "sources": {"demo": {"entry": "entry.py", "guide": "hosts.md"}}}
+        (self.tmp / "catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
         with self.assertRaises(ValueError):
-            bundle(load(folder), "xhs-rent", folder)
-        self.assertFalse((folder / "dist/xhs-rent.zip").exists())
+            load(self.tmp)
 
 
 if __name__ == "__main__":

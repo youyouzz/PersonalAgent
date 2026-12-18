@@ -1,0 +1,223 @@
+"""Exercise the common source boundary with captured shapes and fake local executables."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / "skills/shopping/scripts")]
+from core import platforms
+from core.catalog import load
+from evidence import prepare
+from comparison import compare
+del sys.path[:2]
+
+ID = "900000000001"
+PARAMS = {"target": ID}
+SEARCH = {"query": "示例四件套", "limit": 5}
+SKUS = [{"item_id": ID, "sku_id": "910000000001", "spec": "枕套", "price": "39.00", "stock": 8,
+         "sub_price": None, "saleable": True},
+        {"item_id": ID, "sku_id": "910000000002", "spec": "四件套", "price": "299.00", "stock": 3,
+         "sub_price": None, "saleable": True}]
+
+
+class SourceBoundaryTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.env = {**os.environ, "HOME": str(self.tmp), "PYTHONPATH": "", "PATH": str(self.tmp)}
+
+    def cli(self, *args, data=None, fail=False):
+        p = subprocess.run([sys.executable, "-B", str(ROOT / "agent.py"), *args], input=json.dumps(data),
+                           env=self.env, cwd=self.tmp, capture_output=True, text=True, timeout=10)
+        if fail:
+            self.assertEqual(p.returncode, 2, p.stderr)
+            self.assertNotIn("Traceback", p.stderr)
+            self.assertEqual(p.stdout, "")
+            return
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return json.loads(p.stdout)
+
+    def test_runtime_and_catalog_agree(self):
+        catalog = load()
+        for name in platforms.SOURCES:
+            module = platforms.adapter(name)
+            self.assertEqual(list(module.ACTIONS), catalog["sources"][name]["actions"])
+            self.assertIn(name, catalog["skills"]["shopping"]["sources"])
+            self.assertFalse(set(module.ACTIONS) & {"download", "login", "post", "buy", "message"})
+        self.assertEqual(set(catalog["sources"]), set(platforms.SOURCES) | {"xiaohongshu"})
+
+    def test_only_declared_capabilities_and_no_implicit_calls(self):
+        with patch.object(platforms.subprocess, "run", side_effect=AssertionError("unexpected tool")):
+            for name in platforms.SOURCES:
+                self.assertEqual(platforms.plan(name, "search", SEARCH, [])["steps"], [])
+                with self.assertRaises(ValueError):
+                    platforms.execute(name, "search", SEARCH, "host.browser")
+                with self.assertRaises(ValueError):
+                    platforms.execute(name, "buy", SEARCH, "opencli")
+            with self.assertRaises(ValueError):
+                platforms.execute("zhihu", "search", SEARCH, "zhihu-cli")
+        result = self.cli("skill", "shopping", "plan", "--query", "四件套", "--city", "深圳",
+                          "--have", "host.browser", "--have", "opencli")
+        self.assertFalse(result["executed"])
+        short = self.cli("skill", "shopping", "plan", "--query", "茶", "--have", "opencli")
+        self.assertEqual([r["source"] for r in short["products"]], ["taobao", "pinduoduo"])
+        self.assertTrue(short["products"][0]["steps"])
+        used = self.cli("skill", "shopping", "plan", "--query", "沙发", "--include-xianyu", "--have", "opencli")
+        self.assertEqual([r["source"] for r in used["products"]], ["taobao", "pinduoduo", "xianyu"])
+        self.assertNotIn("--city", used["products"][-1]["steps"][0]["argv"])
+        self.assertEqual(short["experience"][0]["unavailable"], "BAD_INPUT")
+        self.assertEqual([r["source"] for r in result["experience"]], ["zhihu", "xiaohongshu"])
+        self.assertEqual([r["source"] for r in result["products"]], ["taobao", "pinduoduo", "xianyu"])
+        for item in result["products"]:
+            self.assertEqual("深圳" in str(item), item["source"] == "xianyu")
+
+    def test_error_boundaries_do_not_disclose_tool_messages(self):
+        for code, expected in (("AUTH_REQUIRED", "NEED_LOGIN"), ("CAPTCHA", "CAPTCHA"),
+                               ("RATE_LIMITED", "RATE_LIMITED"), ("SECURITY_BLOCK", "ACCESS_RESTRICTED")):
+            r = platforms.normalize("taobao", "detail", PARAMS, "opencli",
+                                    {"ok": False, "error": {"code": code, "message": "SECRET"}})
+            self.assertEqual(r["status"], "blocked")
+            self.assertEqual(r["error"]["code"], expected)
+            self.assertNotIn("SECRET", str(r))
+        r = platforms.normalize("xianyu", "detail", PARAMS, "opencli", {
+            "error": {"code": "EMPTY_RESULT", "hint": "Xianyu item detail is blocked by verification"}})
+        self.assertEqual(r["status"], "blocked")
+        for code in (20001, 30001, 30002, 30003):
+            r = platforms.normalize("zhihu", "search", SEARCH, "zhihu-cli", {"Code": code})
+            self.assertEqual(r["status"], "blocked")
+        r = platforms.normalize("xianyu", "search", SEARCH, "opencli", [], exit_code=77)
+        self.assertEqual(r["error"], {"code": "NEED_LOGIN"})
+
+    def test_failed_is_not_empty_and_same_source_stops(self):
+        for raw in ([], {}, {"ok": True, "data": []}, {"ok": False, "error": {"code": "EMPTY_RESULT"}}):
+            r = platforms.normalize("taobao", "reviews", PARAMS, "opencli", raw)
+            self.assertEqual(r["status"], "failed")
+        reviews = platforms.normalize("taobao", "reviews", PARAMS, "host.browser", {"empty": True})
+        self.assertEqual(prepare([reviews])["coverage"][0]["status"], "empty")
+        blocked = platforms.normalize("xianyu", "search", SEARCH, "opencli", {"error": "NEED_LOGIN"})
+        none = platforms.normalize("xianyu", "search", SEARCH, "host.browser", {"empty": True})
+        skipped = platforms.normalize("xianyu", "search", SEARCH, "host.browser", {"error": "SOURCE_STOPPED"})
+        self.assertEqual(none["status"], "empty")
+        with self.assertRaises(ValueError):
+            prepare([blocked, none])
+        other = platforms.normalize("taobao", "sku", PARAMS, "opencli", SKUS)
+        self.assertEqual(len(prepare([blocked, skipped, other])["offers"]), 2)
+
+    def test_fabricated_call_rejected(self):
+        args = ["--action", "detail", "--target", ID]
+        route = self.cli("source", "taobao", "route", *args, "--have", "opencli")["steps"][0]
+        cmd = ("source", "taobao", "check-call", *args)
+        self.assertEqual(self.cli(*cmd, data=route), {"allowed": True})
+        self.assertEqual(route["argv"], ["opencli", "taobao", "detail", ID, "-f", "json"])
+        route["argv"][2] = "purchase"
+        self.cli(*cmd, data=route, fail=True)
+        self.cli("source", "taobao", "run", "--action", "search", "--query=--help", "--via", "opencli", fail=True)
+        self.cli("source", "taobao", "normalize", *args, "--via", "unknown", data=[], fail=True)
+        self.cli("source", "taobao", "route", "--action", "reviews", "--target", ID, "--limit", "21", fail=True)
+
+    def test_only_explicit_run_launches_cli_and_output_flows_into_decision(self):
+        cmd = ("source", "taobao", "run", "--action", "sku", "--target", ID, "--via", "opencli")
+        self.assertEqual(self.cli(*cmd)["error"]["code"], "TOOL_UNAVAILABLE")
+        self.assertFalse(self.cli("source", "taobao", "doctor")["access_checked"])
+        tool = self.tmp / "opencli"
+        tool.write_text(f"#!{sys.executable}\nimport sys, json\n"
+                        f"assert sys.argv[1:4] == ['taobao', 'sku', '{ID}']\n"
+                        f"print(json.dumps({{'ok':True,'data':{SKUS!r}}}))\n", encoding="utf-8")
+        tool.chmod(0o700)
+        r = self.cli(*cmd)
+        self.assertEqual(len(r["items"]), 2)
+        review = self.cli("source", "taobao", "normalize", "--action", "reviews", "--target", ID,
+                          "--via", "opencli", data=[{"user": "secret-buyer", "spec": "四件套",
+                                                    "content": "洗一次后缩了两厘米", "date": "2025-01-01"}])
+        draft = self.cli("skill", "shopping", "prepare", data=[r, review])
+        self.assertNotIn("secret-buyer", str(draft))
+        self.assertEqual(len(draft["samples"]), 1)
+        self.assertEqual(len(compare(draft)["pending"]), 2)
+        selected = draft["offers"][1]
+        selected.update(match={"model": "示例 A", "size": "200×230cm", "units": 4, "version": "标准"},
+                        price_verified=True, shipping=0, condition="new")
+        report = self.cli("skill", "shopping", "compare", data=draft)
+        self.assertEqual(report["groups"][0]["offers"][0]["total"], "299.00")
+        self.assertEqual(len(report["pending"]), 1)
+
+    def test_zhihu_official_install_layouts_and_explicit_override(self):
+        with patch.dict(os.environ, {"HOME": str(self.tmp), "PATH": str(self.tmp)}, clear=True):
+            decoy = self.tmp / "zhihu-cli"
+            decoy.touch(mode=0o700)
+            self.assertIsNone(platforms._zhihu_binary())
+            for platform, variables, directory in (
+                ("darwin", {}, "Library/Application Support/zhihu-cli"),
+                ("linux", {}, ".local/share/zhihu-cli"),
+                ("linux", {"XDG_DATA_HOME": str(self.tmp / "xdg")}, "xdg/zhihu-cli"),
+                ("darwin", {"ZHIHU_CLI_HOME": str(self.tmp / "custom")}, "custom"),
+            ):
+                with self.subTest(platform=platform, directory=directory), \
+                        patch.object(sys, "platform", platform), patch.dict(os.environ, variables):
+                    binary = self.tmp / directory / "current/zhihu-cli"
+                    binary.parent.mkdir(parents=True)
+                    binary.touch(mode=0o600)
+                    self.assertIsNone(platforms._zhihu_binary())
+                    binary.chmod(0o700)
+                    self.assertEqual(platforms._zhihu_binary(), str(binary))
+                    os.environ["PERSONAL_AGENT_ZHIHU_CLI"] = ""
+                    self.assertIsNone(platforms._zhihu_binary())
+                    os.environ["PERSONAL_AGENT_ZHIHU_CLI"] = str(decoy)
+                    self.assertEqual(platforms._zhihu_binary(), str(decoy))
+
+    def test_official_cli_requires_trusted_path_and_metered_opt_in(self):
+        self.env["PERSONAL_AGENT_ZHIHU_CLI"] = ""
+        cmd = ("source", "zhihu", "run", "--action", "search", "--query", "棉被", "--via", "zhihu-cli")
+        self.cli(*cmd, fail=True)
+        self.assertEqual(self.cli(*cmd, "--allow-metered")["status"], "failed")
+        tool = self.tmp / "official"
+        data = {"Code": 0, "Data": {"Items": [{"Url": "https://www.zhihu.com/question/123456"}]}}
+        tool.write_text(f"#!{sys.executable}\nimport sys\nassert sys.argv[1:3] == ['search','zhihu']\n"
+                        f"print({json.dumps(data)!r})\n", encoding="utf-8")
+        tool.chmod(0o700)
+        self.env["PERSONAL_AGENT_ZHIHU_CLI"] = str(tool)
+        result = self.cli(*cmd, "--allow-metered")
+        self.assertEqual(result["items"][0]["scope"], "summary")
+
+    def test_zhihu_preserves_read_depth_and_strips_tracking(self):
+        url = "https://www.zhihu.com/question/123456/answer/345678"
+        target = url + "?utm_source=SECRET"
+        raw = {"url": target, "title": "睡了一年", "excerpts": ["面料有轻微起球。"], "truncated": True}
+        article = platforms.normalize("zhihu", "read", {"target": target}, "host.browser", raw)
+        self.assertEqual(article["status"], "partial")
+        self.assertNotIn("SECRET", str(article))
+        self.assertIn("full_text", article["missing"])
+        pasted = platforms.normalize("zhihu", "search", SEARCH, "manual", [{"url": url}])
+        self.assertEqual(prepare([pasted])["coverage"][0]["via"], ["manual"])
+        summary = platforms.normalize("zhihu", "search", SEARCH, "zhihu-cli",
+                                      {"Code": 0, "Data": {"Items": [{"Url": "https://www.zhihu.com/question/123456"}]}})
+        draft = prepare([summary, article])
+        self.assertEqual([r["scope"] for r in draft["reading"]], ["summary", "body"])
+        self.assertFalse(draft["offers"])
+        for rc, code in ((3, "NEED_LOGIN"), (4, "QUOTA_EXCEEDED"), (5, "TIMEOUT")):
+            self.assertEqual(platforms.normalize("zhihu", "search", SEARCH, "zhihu-cli", None,
+                                                 exit_code=rc)["error"]["code"], code)
+
+    def test_receipt_identity(self):
+        result = platforms.normalize("taobao", "sku", PARAMS, "opencli", SKUS)
+        result["items"][0]["item_id"] = "910000000008"
+        with self.assertRaises(ValueError):
+            prepare([result])
+
+    def test_external_tool_failure_is_structured(self):
+        with patch.object(platforms.subprocess, "run", side_effect=subprocess.TimeoutExpired([], 1)):
+            result = platforms.execute("taobao", "detail", PARAMS, "opencli")
+            self.assertEqual(result["error"]["code"], "TIMEOUT")
+        with patch.object(platforms.subprocess, "run", return_value=subprocess.CompletedProcess([], 77, b"not json")):
+            result = platforms.execute("taobao", "detail", PARAMS, "opencli")
+            self.assertEqual(result["status"], "blocked")
+
+
+if __name__ == "__main__":
+    unittest.main()

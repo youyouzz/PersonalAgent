@@ -7,13 +7,8 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
-# Standalone packs place the shared packages alongside this entry point.
-_scripts = Path(__file__).resolve().parent
-if __name__ == "__main__" and not (_scripts / "core").is_dir():
-    root = _scripts.parent.parent.parent
-    if not (root / "catalog.json").is_file():
-        sys.exit("技能目录缺少共享模块，请在原仓库用 agent.py pack xhs-rent 构建独立包")
-    sys.path.insert(0, str(root))
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from batches import coverage_report, parse_batch
 from rental import DEFAULT, report, short_text
@@ -41,8 +36,13 @@ evidence 只写简短的脱敏事实。用原帖日期判断先后，不按材�
 """
 
 
-def plan(community):
-    phrases = ["房东直租", "业主自租", "出租", "中介勿扰", "转租 房东重新签"]
+PHRASES = ("房东直租", "业主自租", "出租", "中介勿扰")
+REFERRAL_PHRASES = ("转租 房东重新签",)
+
+
+def plan(community, referrals=False):
+    """Owner-only terms by default. Sublet terms only when the user accepts tenant referrals."""
+    phrases = PHRASES + (REFERRAL_PHRASES if referrals else ())
     return [
         {"query": q, "url": "https://www.xiaohongshu.com/search_result?keyword=" + quote(q)}
         for q in (community + " " + suffix for suffix in phrases)
@@ -63,6 +63,8 @@ def parser():
     query.add_argument("--community", default=DEFAULT, type=str.strip)
     query.add_argument("--brief", action="store_true", help="包含动作要求和阅读预算")
     query.add_argument("--limit", type=int, default=10, help="计划细读上限，默认 10")
+    query.add_argument("--include-referrals", action="store_true",
+                       help="用户明确接受原租客引荐时，补充转租检索词")
 
     task = argparse.ArgumentParser(add_help=False)
     task.add_argument("--task", required=True, help="本地任务代号，不要使用地址、姓名或联系方式")
@@ -75,6 +77,11 @@ def parser():
     filters.add_argument("--layout", help="统一后的户型，例如 两房")
     filters.add_argument("--move-in", help="最晚入住日，YYYY-MM-DD")
     filters.add_argument("--days", type=int, help="近期天数，默认 30")
+    scope = filters.add_mutually_exclusive_group()
+    scope.add_argument("--include-referrals", dest="referrals", action="store_const", const=True,
+                       help="用户明确接受原租客引荐时才用，默认只看业主本人")
+    scope.add_argument("--owner-only", dest="referrals", action="store_const", const=False,
+                       help="恢复只看业主本人，用于此前开启过引荐的跟踪任务")
     cmds.add_parser("rank", parents=[filters, time], help="一次性筛选，仅读标准输入，不写工作区",
                     epilog=EXAMPLE, formatter_class=argparse.RawDescriptionHelpFormatter)
     save = cmds.add_parser("track", parents=[task, filters, time], help="保存这一轮材料并报告变化")
@@ -101,7 +108,7 @@ def parser():
 
 
 def _options(args):
-    keys = ("community", "layout", "budget", "days", "move_in")
+    keys = ("community", "layout", "budget", "days", "move_in", "referrals")
     return {k: vars(args)[k] for k in keys if k in vars(args)}
 
 
@@ -111,10 +118,11 @@ def execute(args):
     if cmd == "plan":
         if not args.community or args.limit <= 0:
             raise ValueError("小区名不能为空，细读上限须为正数")
-        queries = plan(short_text(args.community, "小区名"))
+        queries = plan(short_text(args.community, "小区名"), args.include_referrals)
         if not args.brief:
             return queries
         return {"schema": "rent-plan/1", "source": "xiaohongshu", "queries": queries,
+                "referrals": args.include_referrals,
                 "actions": ["search", "read"], "max_details": args.limit,
                 "check": ["body", "author_replies", "images", "share_link"],
                 "stop": sorted(BLOCK)}

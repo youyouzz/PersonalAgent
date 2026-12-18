@@ -5,13 +5,42 @@
       "description": "小红书站内搜索与读帖，按授权能力选择路径，校验只读调用和来源回执",
       "entry": "xhs_source.py",
       "guide": "hosts.md",
-      "modules": ["share.py", "xhs_tools.py"],
       "actions": ["search", "read"]
+    },
+    "taobao": {
+      "description": "淘宝和天猫商品搜索、详情、具体规格、库存与评价样本",
+      "entry": "adapter.py",
+      "guide": "hosts.md",
+      "actions": ["search", "detail", "sku", "reviews"]
+    },
+    "pinduoduo": {
+      "description": "拼多多首屏搜索，分开核实单买、拼单、优惠、所选规格和评价",
+      "entry": "adapter.py",
+      "guide": "hosts.md",
+      "actions": ["search", "detail", "reviews"]
+    },
+    "xianyu": {
+      "description": "闲鱼按城市搜索，核对单件挂牌价、成色与交付信息",
+      "entry": "adapter.py",
+      "guide": "hosts.md",
+      "actions": ["search", "detail"]
+    },
+    "zhihu": {
+      "description": "通过知乎官方 CLI 或 MCP 搜索，读取问题下的回答摘要和可访问的原文",
+      "entry": "adapter.py",
+      "guide": "hosts.md",
+      "actions": ["search", "answers", "read"]
     }
   },
   "skills": {
+    "shopping": {
+      "description": "默认比较淘宝／天猫和拼多多的同款到手价，核实材质、参数、差评与追评，按需查闲鱼或跟踪价格",
+      "entry": "scripts/shop.py",
+      "guide": "SKILL.md",
+      "sources": ["taobao", "pinduoduo", "xianyu", "zhihu", "xiaohongshu"]
+    },
     "xhs-rent": {
-      "description": "筛选业主自租与可引荐新签的线索，按需记录费用和个人跟进",
+      "description": "默认只找业主本人出租的线索，按需记录费用和个人跟进，明确接受时另列租客引荐",
       "entry": "scripts/search.py",
       "guide": "SKILL.md",
       "sources": ["xiaohongshu"]

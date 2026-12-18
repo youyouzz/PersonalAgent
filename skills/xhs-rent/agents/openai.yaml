@@ -1,4 +1,4 @@
 interface:
   display_name: "小红书找一手房东"
-  short_description: "筛选小红书直租与退租引荐，按需记住个人跟进，复查改价和出租状态"
+  short_description: "筛选小红书业主自租线索，按需记住个人跟进，复查改价和出租状态"
   default_prompt: "使用 $xhs-rent 在小红书查深圳大冲新城花园业主自租的笔记，给我原帖、依据和待确认项。"

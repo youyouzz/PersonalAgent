@@ -1,0 +1,67 @@
+"""Turn source receipts into editable drafts. Never infer a purchase decision from a card."""
+
+from core.platforms import BLOCK, SOURCES, timestamp, validate_result
+from core.receipts import checked_results
+from sources.xiaohongshu import xhs_source
+from comparison import MARKETS, product_key, text
+
+
+def prepare(results):
+    validators = {s: (validate_result, BLOCK) for s in SOURCES}
+    validators["xiaohongshu"] = (xhs_source.validate_result, xhs_source.BLOCK)
+    drafts, coverage, reading, samples = {}, [], [], []
+    for r in checked_results(results, validators):
+        src = r["source"]
+        coverage.append({k: r[k] for k in ("source", "action", "status", "via", "missing", "error")})
+        if r["action"] != "search":
+            coverage[-1]["target"] = r["input"].get("target") or r["input"].get("key")
+        for item in r["items"]:
+            if src not in MARKETS:
+                # Summaries stay separate from originals. No automatic attribution to a SKU.
+                entry = {k: item[k] for k in ("scope", "title", "excerpt", "key", "url", "date", "source_time")
+                         if item.get(k) is not None}
+                entry.update(source=src, observed_at=item.get("observed_at", r.get("observed_at")))
+                reading.append(entry)
+                continue
+            row = dict(item, source=src, observed_at=timestamp(r["observed_at"]))
+            key = product_key(row)
+            if row["scope"] == "review":
+                if row.get("excerpt"):
+                    samples.append({"key": key, "variant": row.get("variant"), "date": row.get("date"),
+                                    "excerpt": text(row["excerpt"], 180), "observed_at": row["observed_at"]})
+                continue
+            draft = {k: row[k] for k in ("source", "item_id", "sku_id", "scope", "title", "variant", "price",
+                                        "specs", "observed_at", "stock", "excerpt", "shop", "location",
+                                        "price_note", "estimate", "estimate_note", "saleable", "mode", "group_price") if k in row}
+            if (row.get("url") or "").startswith("https://detail.tmall.com/"):
+                draft["site"] = "tmall"
+            condition = row.get("condition")
+            if condition not in ("new", "used", "refurbished", "unknown", None):
+                draft["condition_note"] = condition
+                condition = None
+            draft.update(condition=condition or "unknown", price_verified=False, shipping=None,
+                         match=None, material=None, reviews=[], conditions=[], available=None)
+            if row.get("shipping"):
+                draft["delivery"] = row["shipping"]
+            if row.get("mode") == "group":
+                draft["conditions"].append("group_buy")
+            if "券" in (row.get("price_note") or ""):
+                draft["conditions"].append("coupon")
+            if row.get("status"):
+                draft["status"] = row["status"]
+            if (row.get("stock") in (0, "0", False) or row.get("saleable") is False
+                    or row.get("status") in ("已售", "已售出", "已下架", "已卖出", "sold", "sold_out")):
+                draft["available"] = False
+            elif row.get("saleable") is True and row.get("stock"):
+                draft["available"] = True
+            old = drafts.get(key)
+            if old:
+                # A later search card never replaces a detail, or a selected SKU.
+                order = lambda d: (("card", "detail", "sku").index(d["scope"]), d["observed_at"])
+                if order(draft) == order(old) and draft.get("price") != old.get("price"):
+                    raise ValueError("同一时刻价格有冲突，请核实后再比价")
+                if order(old) >= order(draft):
+                    continue
+            drafts[key] = draft
+    return {"schema": "shopping-batch/1", "offers": [drafts[k] for k in sorted(drafts)],
+            "coverage": coverage, "samples": samples, "reading": reading}

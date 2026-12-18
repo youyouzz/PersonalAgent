@@ -1,11 +1,10 @@
-"""Portable end-to-end tests. All identifiers are synthetic. No network is needed."""
+"""End-to-end rental tests. All identifiers are synthetic. No network is needed."""
 
 import itertools
 import json
 import os
 from pathlib import Path
 import re
-import zipfile
 import subprocess
 import sys
 import tempfile
@@ -13,10 +12,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-from core.catalog import bundle, load
-sys.path.pop(0)
-
+SOURCE = ROOT / "sources/xiaohongshu"
 SKILL = ROOT / "skills/xhs-rent"
 FIXTURES = ROOT / "tests/fixtures"
 SCENARIO = ROOT / "tests/scenarios/xhs-rent"
@@ -26,8 +22,12 @@ BASE = {"url": "/explore/" + NOTE, "community": "大冲新城花园", "detail": 
         "role": "owner", "status": "offer", "evidence": "作者自称是业主", "date": "2026-12-14",
         "rent": 6000, "fees": 0}
 CHEAPER = dict(BASE, rent=5400, date="2026-12-17", fees=100)
+REFERRAL = dict(BASE, url="/explore/" + OTHER, role="tenant", contract="owner",
+                evidence="退租人称业主同意直接新签")
 TODAY = ("--today", "2026-12-18")
 TASK = ("--task", "大冲")
+# The four-round case's user explicitly accepts tenant referrals; the skill's default does not.
+ACCEPT = "--include-referrals"
 
 
 def receipt(**changes):
@@ -41,22 +41,21 @@ def receipt(**changes):
     return value
 
 
-class PortableTest(unittest.TestCase):
+class RentalReplayTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.home = self.root / "private"
-        package = bundle(load(), "xhs-rent", output=self.root)
-        with zipfile.ZipFile(package["path"]) as archive:
-            archive.extractall(self.root / "installed")
-        self.package = self.root / "installed/xhs-rent"
 
-    def call(self, *args, data=None, fails=False, original=False):
-        script = (SKILL if original else self.package) / "scripts/search.py"
+    def call(self, *args, data=None, fails=False, via_agent=False):
+        command = [ROOT / "agent.py", "skill", "xhs-rent"] if via_agent else [SKILL / "scripts/search.py"]
+        return self.run_json(*command, *args, data=data, fails=fails)
+
+    def run_json(self, *args, data=None, fails=False):
         env = {**os.environ, "PERSONAL_AGENT_HOME": str(self.home), "PYTHONPATH": "",
                "HOME": str(self.root), "PYTHONNOUSERSITE": "1"}
-        p = subprocess.run([sys.executable, "-B", str(script), *args],
+        p = subprocess.run([sys.executable, "-B", *args],
                            input=json.dumps(data) if data is not None else "", timeout=8,
                            capture_output=True, text=True, env=env, cwd=self.root)
         self.assertNotIn("Traceback", p.stderr, p.stderr)
@@ -70,31 +69,23 @@ class PortableTest(unittest.TestCase):
     def save(self, run, data, *opts, **kwargs):
         return self.call("track", *TASK, *TODAY, "--run", run, *opts, data=data, **kwargs)
 
-    def test_copy_legacy_and_no_workspace(self):
-        self.assertEqual(len(self.call("plan")), 5)
+    def test_plan_and_rank_from_both_entries_without_workspace(self):
+        self.assertEqual(len(self.call("plan")), 4)
+        self.assertEqual(len(self.call("plan", ACCEPT)), 5)
+        self.assertFalse(self.call("plan", "--brief")["referrals"])
         self.assertEqual(self.call("plan", "--brief")["max_details"], 10)
-        expected = self.call("rank", *TODAY, "--budget", "5600", data=[BASE, CHEAPER], original=True)
+        expected = self.call("rank", *TODAY, "--budget", "5600", data=[BASE, CHEAPER], via_agent=True)
         self.assertEqual(expected, self.call("rank", *TODAY, "--budget", "5600", data=[CHEAPER, BASE]))
         self.assertEqual(expected["分组"]["优先询问"][0]["monthly_total"], 5500)
         self.assertFalse(self.home.exists())
         self.call("view", *TASK, fails=True)
         self.assertFalse(self.home.exists())
 
-    def test_copied_skill_includes_host_reference_and_usable_examples(self):
-        for doc in self.package.rglob("*.md"):
-            for link in re.findall(r"\]\(([^)]+)\)", doc.read_text(encoding="utf-8")):
-                if not link.startswith(("https://", "#")):
-                    target = (doc.parent / link.split("#")[0]).resolve()
-                    self.assertIn(self.package.resolve(), target.parents)
-                    self.assertTrue(target.is_file(), str(target))
-        host = (self.package / "scripts/sources/xiaohongshu/hosts.md").read_text(encoding="utf-8")
+    def test_host_guide_examples_work_with_the_rental_skill(self):
+        host = (SOURCE / "hosts.md").read_text(encoding="utf-8")
 
         def source(*args, data=None):
-            proc = subprocess.run([sys.executable, "-B", "scripts/sources/xiaohongshu/xhs_source.py", *args],
-                                  input=json.dumps(data), capture_output=True, text=True,
-                                  cwd=self.package, timeout=8, env={**os.environ, "PYTHONPATH": ""})
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            return json.loads(proc.stdout)
+            return self.run_json(SOURCE / "xhs_source.py", *args, data=data)
 
         route = source("route", "--action", "search", "--have", "opencli,host.browser",
                        "--query", "大冲新城花园 房东直租")
@@ -165,7 +156,7 @@ class PortableTest(unittest.TestCase):
         self.assertIn("需承接旧约", takeover["分组"]["排除"][0]["reasons"])
 
     def test_delta_replay_feedback_and_isolation(self):
-        self.save("r1", [BASE], "--budget", "5600", original=True)
+        self.save("r1", [BASE], "--budget", "5600", via_agent=True)
         second = self.save("r2", [CHEAPER])
         self.assertIn("降价", second["变化"][0]["变化"][0])
         self.assertEqual(second["变化"][0]["monthly_total"], 5500)
@@ -230,13 +221,20 @@ class PortableTest(unittest.TestCase):
         batch = json.loads(text.split("```json\n", 1)[1].split("\n```", 1)[0])
         row = self.call("rank", *TODAY, data=batch)["分组"]["优先询问"][0]
         self.assertEqual(row["monthly_total"], 5500)
+        cumulative = []
         for fact in ("r1-facts.json", "r2-facts.json", "r3-facts.json"):
             data = json.loads((SCENARIO / fact).read_text(encoding="utf-8"))
-            self.save(fact[:2], data, "--budget", "5600")
+            cumulative.extend(data)
+            self.save(fact[:2], data, "--budget", "5600", ACCEPT)
         report = self.call("view", *TASK, *TODAY)
         self.assertEqual(report["候选"]["dc0000000000000000000001"]["monthly_total"], 5500)
         self.assertEqual(report["候选"]["dc0000000000000000000002"]["group"], "租客引荐")
         self.assertEqual(report["规则排除"]["dc0000000000000000000006"]["status"], "gone")
+        # Without that sentence the same evidence keeps owner leads and drops the referral.
+        default = self.call("rank", *TODAY, "--budget", "5600", data=cumulative)["分组"]
+        self.assertNotIn("租客引荐", default)
+        self.assertIn("dc0000000000000000000002", {r["path"][-24:] for r in default["排除"]})
+        self.assertEqual([r["path"][-2:] for r in default["优先询问"]], ["01"])
 
     def test_source_failures_are_not_empty_and_keep_history(self):
         self.save("first", [CHEAPER])
@@ -283,11 +281,8 @@ class PortableTest(unittest.TestCase):
     def test_non_rental_source_does_not_require_rental_fields(self):
         raw = (FIXTURES / "furniture.json").read_text(encoding="utf-8")
         for r in json.loads(raw):
-            run = subprocess.run([sys.executable, "-B", str(self.package / "scripts/sources/xiaohongshu/xhs_source.py"),
-                                  "validate"], input=json.dumps(r), text=True, capture_output=True,
-                                 cwd=self.root, timeout=8)
-            self.assertEqual(run.returncode, 0, run.stderr)
-            self.assertEqual(json.loads(run.stdout)["items"], r["items"])
+            result = self.run_json(SOURCE / "xhs_source.py", "validate", data=r)
+            self.assertEqual(result["items"], r["items"])
 
     def test_decisions_from_incremental_receipts_with_user_feedback(self):
         def batch(round_id, facts):
@@ -298,7 +293,7 @@ class PortableTest(unittest.TestCase):
             return dict(ref=[index, 0], status="offer", role=role, rent=rent, fees=fees,
                         community=BASE["community"], layout="两房", **extra)
 
-        first = self.call("track", *TASK, "--today", "2026-12-15", "--run", "one",
+        first = self.call("track", *TASK, "--today", "2026-12-15", "--run", "one", ACCEPT,
                           "--budget", "5600", "--layout", "两房", "--move-in", "2027-01-15",
                           data=batch(1, [
             offer(2, "owner", 6000, 100, available="2027-01-01"),
@@ -334,6 +329,65 @@ class PortableTest(unittest.TestCase):
         self.assertNotIn("xsec_token", json.dumps(handoff))
         self.call("import", "--task", "接力", data=handoff)
         self.assertEqual(after, self.call("view", "--task", "接力", *TODAY))
+
+    def test_new_tasks_are_owner_only_and_modes_switch_only_on_request(self):
+        rank = self.call("rank", *TODAY, data=[BASE, REFERRAL])
+        self.assertNotIn("租客引荐", rank["分组"])
+        self.assertEqual(self.call("rank", *TODAY, ACCEPT, data=[BASE, REFERRAL])["分组"]["租客引荐"][0]
+                         ["path"], REFERRAL["url"])
+        self.call("rank", ACCEPT, "--owner-only", data=[], fails=True)
+        first = self.save("a", [BASE, REFERRAL])
+        self.assertFalse(first["条件"]["referrals"])
+        groups = {r["id"]: (r["group"], r["reasons"]) for r in first["变化"]}
+        self.assertEqual(groups[NOTE][0], "优先询问")
+        self.assertEqual(groups[OTHER], ("排除", ["租客转租或引荐，默认只看业主本人"]))
+        accepted = self.save("b", [], ACCEPT)
+        self.assertEqual(accepted["条件调整"], {"referrals": [False, True]})
+        self.assertEqual([(r["id"], r["变化"], r["group"]) for r in accepted["变化"]],
+                         [(OTHER, ["筛选条件变化"], "租客引荐")])
+        self.assertTrue(self.save("c", [])["条件"]["referrals"])
+        self.call("feedback", *TASK, *TODAY, "--note", OTHER, "--action", "contacted")
+        self.call("feedback", *TASK, *TODAY, "--note", NOTE, "--action", "rejected", "--reason", "托管")
+        self.call("link", *TASK, *TODAY, NOTE, OTHER, "--relation", "different")
+        owner_only = self.save("d", [], "--owner-only")
+        self.assertEqual(owner_only["条件调整"], {"referrals": [True, False]})
+        self.assertEqual(owner_only["变化"][0]["follow_up"], "contacted")
+        view = self.call("view", *TASK, *TODAY, "--note", OTHER)
+        self.assertEqual(view["规则排除"][OTHER]["follow_up"], "contacted")
+        self.assertEqual([h["判断"][0] for h in view["历史"]], ["排除", "租客引荐", "租客引荐", "排除"])
+        self.assertEqual([e["action"] for e in view["跟进"]], ["contacted"])
+        self.assertEqual(len(view["关联"]), 1)
+        self.assertEqual(self.call("view", *TASK, *TODAY)["用户排除"][NOTE]["reason"], "托管")
+        self.save("e", [], ACCEPT)
+        self.assertFalse(self.save("f", [], "--reset-filters")["条件"]["referrals"])
+        exported = self.call("export", *TASK)
+        self.call("import", "--task", "copy", data=exported)
+        self.assertEqual(exported, self.call("export", "--task", "copy"))
+
+    def test_records_saved_before_owner_only_default_keep_their_judgment(self):
+        self.save("a", [BASE, REFERRAL], ACCEPT)
+        self.call("feedback", *TASK, *TODAY, "--note", OTHER, "--action", "contacted")
+        current = self.call("export", *TASK)
+        # Earlier versions stored no referral choice and always accepted tenant referrals.
+        for event in current["events"]:
+            event.get("criteria", {}).pop("referrals", None)
+        task = self.home / "default/xhs-rent/大冲.jsonl"
+        task.write_text("".join(json.dumps(e, ensure_ascii=False, separators=(",", ":")) + "\n"
+                                for e in current["events"]), encoding="utf-8")
+        self.assertEqual(self.call("export", *TASK), current)
+        self.call("import", "--task", "old", data=current)
+        before = self.call("view", *TASK, *TODAY)
+        self.assertEqual(before, self.call("view", "--task", "old", *TODAY))
+        self.assertTrue(before["条件"]["referrals"])
+        self.assertEqual(before["候选"][OTHER]["group"], "租客引荐")
+        self.assertEqual(before["候选"][OTHER]["follow_up"], "contacted")
+        kept = self.save("b", [])
+        self.assertEqual((kept["条件"]["referrals"], kept["条件调整"], kept["变化"]), (True, {}, []))
+        switched = self.save("c", [], "--owner-only")
+        self.assertEqual(switched["条件调整"], {"referrals": [True, False]})
+        after = self.call("view", *TASK, *TODAY, "--note", OTHER)
+        self.assertEqual(after["规则排除"][OTHER]["follow_up"], "contacted")
+        self.assertEqual(len(after["历史"]), 3)
 
     def test_expiry_preserves_active_objects_and_their_context(self):
         b = dict(BASE, url="/explore/" + OTHER)

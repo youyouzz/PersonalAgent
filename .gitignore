@@ -3,13 +3,47 @@ __pycache__/
 *.py[cod]
 .DS_Store
 .venv/
-dist/
-.env
-.env.*
 *.jsonl
 *.sqlite*
 *.db
 .private/
+
+# Secrets, keys and login state. Keep real values out of the repo.
+.env
+.env.*
+!.env.example
+.envrc
+.netrc
+.pypirc
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+id_rsa*
+id_ed25519*
+*credential*
+*secret*
+*cookie*.json
+*cookies*.txt
+*.token
+token*.json
+*.har
+
+# Local tool and editor config, which may embed API keys or local paths.
+.mcp.json
+*.local.json
+*.local.yaml
+*.local.yml
+*.local.toml
+config.local.*
+.vscode/
+.idea/
+
+# Personal records and real screenshots never belong in the repo.
+screenshots/
+Screenshot*
+屏幕截图*
 
 # Optional per-host discovery paths are local, never a second source tree.
 /.agents/

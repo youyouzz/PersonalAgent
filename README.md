@@ -2,7 +2,12 @@
 
 把你常用的平台接给现有的 AI 助手。**平台源负责读取，技能负责判断，个人工作区保留你明确要求记住的进度。** 换助手时，只要能访问同一工作区，就能继续上次的任务。
 
-目前支持一个平台源 [小红书](sources/xiaohongshu/) 和一个完整技能 [xhs-rent](skills/xhs-rent/SKILL.md)。同一个小红书源也能处理[二手家具样例](tests/fixtures/furniture.json)，不要求输入租金、合同或户型。家具尚无独立技能。
+| 技能 | 任务 | 平台 |
+|---|---|---|
+| [shopping](skills/shopping/SKILL.md) | 对齐同款规格，核对材质、差评和追评，计算含运费的到手价，按需保留价格历史 | 默认查[淘宝／天猫](sources/taobao/hosts.md)和[拼多多](sources/pinduoduo/hosts.md)，二手需求可加查[闲鱼](sources/xianyu/hosts.md)。使用体验可补查[知乎](sources/zhihu/hosts.md)和[小红书](sources/xiaohongshu/hosts.md)，公众号由技能直接使用宿主自带的网页搜索 |
+| [xhs-rent](skills/xhs-rent/SKILL.md) | 默认只找业主本人出租的线索，跟踪费用与个人决定。仅明确接受租客引荐时开启 `--include-referrals` | 小红书 |
+
+平台也可以单独用。接入选型和局限见[调研记录](docs/跨平台个人助手与租房技能调研.md#平台接入候选)。
 
 ## 从哪里开始
 
@@ -15,33 +20,46 @@ python3 -B agent.py list
 # 单独使用平台源，为指定能力生成搜索步骤
 python3 -B agent.py source xiaohongshu route --action search --have host.browser --query "深圳 二手沙发"
 
+# 生成购物检索步骤，回放五个虚构报价
+python3 -B agent.py skill shopping plan --query '示例 A 四件套' --have host.browser
+python3 -B agent.py skill shopping compare < tests/fixtures/shopping.json
+
+# 查看外部 CLI 是否在 PATH，生成淘宝详情读取命令
+python3 -B agent.py source taobao doctor
+python3 -B agent.py source taobao route --action detail --target 900000000001 --have opencli
+
 # 使用租房技能生成检索计划，并回放一批虚构材料
 python3 -B agent.py skill xhs-rent plan --brief --community 大冲新城花园
 python3 -B agent.py skill xhs-rent rank --today 2026-12-18 --budget 5600 < tests/fixtures/xhs-out-of-order.json
 ```
 
-`route` 和 `plan` 只生成计划。实际搜索由宿主使用已获准的 CLI、MCP、浏览器或视觉工具完成。服务没有配置时仍可整理用户给的材料。遇到登录、验证码、限流或平台限制，应停止该来源的自动访问。
+购物样例中，39 元的枕套单列，天猫四件套按 299 + 8 − 30 得到 277 元，与拼多多同款单买价 280.50 元同组。拼多多 257.90 元的券后拼单资格尚未确认，闲鱼缺交付成本，两条都留在待核区。可直接查看[输入样例](tests/fixtures/shopping.json)和[比价流程](skills/shopping/references/workflow.md)。
+
+### 实际读取平台
+
+- `plan` 和 `route` 只列出步骤。用 `--have` 逐个声明宿主已获准的能力。`doctor` 只检查命令是否存在，未检查账号或登录状态。
+- 电商来源和知乎支持用 `run --via opencli` 或 `run --via zhihu-cli` 显式执行相应只读动作。知乎 CLI 会识别 macOS 和 Linux 上的官方安装目录，可用 `PERSONAL_AGENT_ZHIHU_CLI` 指定其他绝对路径。调用可能消耗额度，另需 `--allow-metered`。浏览器和 MCP 由宿主操作。小红书沿用[自己的接入流程](sources/xiaohongshu/hosts.md)。
+- 现成工具输出交给平台的 `normalize`，按顺序把回执数组交给购物技能的 `prepare`。宿主对照证据核实具体规格、价格条件和评论归属，再运行 `compare`。仅用户给材料时可以直接整理成商品事实，不需要安装外部 CLI。
+- 登录、验证、额度、限流或平台限制会阻止继续访问该来源。空返回、读取不完整、明确没有匹配分别报告。离线回放验证接口和判断规则，不能保证线上页面或账号可用。
 
 ## 仓库结构
 
 | 目录或文件 | 用途 |
 |---|---|
-| [agent.py](agent.py) 和 [catalog.json](catalog.json) | 统一命令入口，登记来源、技能、指南及依赖 |
-| [core/](core/) | [能力选择与降级](core/routing.py)、[回执校验与观察编号](core/receipts.py)、[个人工作区](core/workspace.py)、[注册和打包](core/catalog.py) |
+| [agent.py](agent.py) 和 [catalog.json](catalog.json) | 统一命令入口，登记平台动作、技能、指南与所用来源 |
+| [core/](core/) | [通用平台入口](core/platforms.py)、[能力选择与降级](core/routing.py)、[回执校验与观察编号](core/receipts.py)、[个人工作区](core/workspace.py)、[目录校验](core/catalog.py) |
 | [sources/](sources/) | 每个平台维护自己的读取动作、许可名单、ID 解析和回执格式。见[小红书接入](sources/xiaohongshu/hosts.md) |
-| [skills/](skills/) | 每项任务维护一套判断规则和操作说明。见[租房跟踪](skills/xhs-rent/references/workflow.md) |
+| [skills/](skills/) | 每项任务维护一套判断规则和操作说明。见[购物比价](skills/shopping/references/workflow.md)和[租房跟踪](skills/xhs-rent/references/workflow.md) |
 | [tests/](tests/) | 离线回归、[测试样例](tests/fixtures/)和[直签多轮回放](tests/scenarios/xhs-rent/README.md) |
 | [docs/](docs/) | [架构与实施计划](docs/通用个人助手实施计划.md)、[15 个参考项目](docs/通用个人助手源码取舍.md)、[实测范围](docs/首版验收记录.md)、[租房核验与跟踪示例](docs/renting/README.md) |
 
-### 安装和扩展
+### 使用和扩展
 
-仓库只维护一份 [skills/](skills/) 源码。使用整个仓库时，从 [AGENTS.md](AGENTS.md) 或技能的 [SKILL.md](skills/xhs-rent/SKILL.md) 开始。前者说明如何使用整个项目，后者只描述一项任务。`skills/xhs-rent/agents/openai.yaml` 提供技能的显示名称和默认提示。
+用助手打开整个仓库，从 [AGENTS.md](AGENTS.md) 开始，按需读取 [购物](skills/shopping/SKILL.md)或[租房](skills/xhs-rent/SKILL.md)的操作说明。所有宿主共用 [skills/](skills/) 下的源码和仓库中的 `core/`、`sources/`，无需创建 `.agents/skills` 或 `.claude/skills`。
 
-仓库默认不创建 `.agents/skills` 和 `.claude/skills`。依赖这些路径自动发现技能的宿主，可显式加载 `SKILL.md`，也可按需安装独立包。直接使用命令行不需要任何隐藏目录。
+在仓库根目录用 `python3 -B agent.py skill <技能名> …` 运行技能，用 `python3 -B agent.py source <平台名> …` 调用平台工具。技能说明中的相对路径以该技能目录为准。只有解析分享二维码需要 Pillow 和 zxing-cpp。
 
-独立安装时，在根目录运行 `python3 -B agent.py pack xhs-rent`，再将 `dist/xhs-rent.zip` 解压到目标宿主的技能目录。包内包含共用模块和声明的平台依赖。单独拷贝源码中的技能子目录会缺少这些依赖。安装包可重新生成，不提交到 Git。只有解析分享二维码需要 Pillow 和 zxing-cpp。
-
-新增平台时，在 `sources/<平台名>/` 实现只读动作和回执校验，在 [catalog.json](catalog.json) 登记入口、指南及打包所需的其他模块。新增技能时，在 `skills/<技能名>/` 写 `SKILL.md`、脚本和样例，登记所用来源。脚本直接导入共用模块，不复制代码或创建链接。
+新增平台时，在 `sources/<平台名>/` 实现只读动作和回执校验，使用公共平台入口的适配器在 [core/platforms.py](core/platforms.py) 的 `SOURCES` 登记，再在 [catalog.json](catalog.json) 声明入口、指南和支持的动作。新增技能时，在 `skills/<技能名>/` 写 `SKILL.md`、脚本和样例，登记所用来源。脚本直接导入共用模块，不复制代码或创建链接。
 
 ### 个人记录
 

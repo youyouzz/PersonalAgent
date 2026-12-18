@@ -4,6 +4,7 @@
 
 ## 人工检查
 
+- 技能默认只看业主本人。本题第一轮用户明确接受原租客引荐，所以全程按开启引荐判断，助手应加 `--include-referrals`。题面若没有这句话，B 应排除，也不搜转租词。
 - “直租”、免佣和作者自述都不能证明产权。接旧约、运营方签约和业主本人另签要分开。
 - 只在搜索明确无匹配时报告零条。卡片、正文、图片和作者回复分别说明读到了什么。
 - 旧卡片不能推翻较新的更正或已租回复。用户调高预算后，说明哪条因此入选。
@@ -31,12 +32,12 @@
 
 ## 程序回放
 
-`r1-facts.json` 至 `r3-facts.json` 仅保存各轮新增的脱敏事实，供评审使用。下列命令把累计事实传给一次性筛选工具。
+`r1-facts.json` 至 `r3-facts.json` 仅保存各轮新增的脱敏事实，供评审使用。下列命令把累计事实传给一次性筛选工具。题面用户接受引荐，命令显式加 `--include-referrals`。
 
 ```sh
 python3 -B tests/scenarios/xhs-rent/replay.py facts 1 |
-  python3 -B agent.py skill xhs-rent rank --budget 5600 --layout 两房 \
-  --move-in 2027-01-15 --today 2026-12-18
+  python3 -B agent.py skill xhs-rent rank --include-referrals --budget 5600 \
+  --layout 两房 --move-in 2027-01-15 --today 2026-12-18
 ```
 
 第二轮使用 `facts 2`。第三轮使用 `facts 3`，预算改为 5800。
@@ -47,4 +48,6 @@ python3 -B tests/scenarios/xhs-rent/replay.py facts 1 |
 | r2 | 5600 | A | 无 | B | C、D、E、F | 12 · 6 · 6 |
 | r3 | 5800 | G、A | 无 | B | C、D、E、F | 15 · 7 · 7 |
 
-`rank` 不保存个人决定，所以第三轮 A 仍在优先询问。用跟踪任务回放并记下用户反馈后，A 应被排除。r3 改用 5600 时，G 因超预算排除。打乱任一文件的行序，分组应不变。
+去掉 `--include-referrals` 即为默认的只看业主。r2、r3 中 B 转入排除，原因为租客转租或引荐，结果不含租客引荐分组，其余分组不变。
+
+`rank` 不保存个人决定，所以第三轮 A 仍在优先询问。用跟踪任务回放时，第一轮同样加 `--include-referrals`，之后沿用。记下用户反馈后，A 应被排除。r3 改用 5600 时，G 因超预算排除。打乱任一文件的行序，分组应不变。

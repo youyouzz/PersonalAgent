@@ -1,0 +1,43 @@
+{
+  "schema": "shopping-batch/1",
+  "offers": [
+    {
+      "source": "taobao", "site": "tmall", "item_id": "900000000001", "sku_id": "910000000001",
+      "scope": "sku", "title": "虚构样品 单枕套", "price": "39.00", "price_verified": true,
+      "shipping": 0, "condition": "new", "observed_at": "2025-01-01T09:00:00+08:00",
+      "match": {"model": "示例 A", "size": "48×74cm", "version": "标准", "units": 1}
+    },
+    {
+      "source": "taobao", "site": "tmall", "item_id": "900000000001", "sku_id": "910000000002",
+      "scope": "sku", "title": "虚构样品 四件套", "price": "299.00", "price_verified": true,
+      "shipping": "8.00", "discount": "30.00", "conditions": ["coupon"], "conditions_met": true,
+      "available": true, "condition": "new", "observed_at": "2025-01-01T09:02:00+08:00",
+      "match": {"model": "示例 A", "size": "200×230cm", "version": "标准", "units": 4},
+      "specs": {"工艺": "平纹", "面料": "棉"}, "material": {"via": "label", "value": "面料标注棉 100%"},
+      "reviews": [{"kind": "negative", "matched": true, "excerpt": "洗后一角缩水"},
+                  {"kind": "followup", "matched": false, "excerpt": "半年后起球，未标具体规格"}]
+    },
+    {
+      "source": "pinduoduo", "item_id": "940000000001", "scope": "detail",
+      "title": "虚构样品 四件套", "variant": "标准 200×230cm 四件套", "mode": "single",
+      "price": "280.50", "shipping": 0, "price_verified": true, "condition": "new", "available": true,
+      "observed_at": "2025-01-01T09:03:00+08:00",
+      "match": {"model": "示例 A", "size": "200×230cm", "version": "标准", "units": 4},
+      "specs": {"工艺": "平纹"}, "material": {"via": "parameter", "value": "棉 100%"}
+    },
+    {
+      "source": "xianyu", "item_id": "930000000001", "scope": "detail", "title": "虚构样品 已拆封",
+      "price": 139, "shipping": null, "price_verified": true, "condition": "used",
+      "observed_at": "2025-01-01T09:04:00+08:00",
+      "match": {"model": "示例 A", "size": "200×230cm", "version": "标准", "units": 4}
+    },
+    {
+      "source": "pinduoduo", "item_id": "940000000001", "scope": "detail",
+      "title": "虚构样品 四件套", "variant": "标准 200×230cm 四件套", "mode": "group",
+      "price": "257.90", "shipping": 0, "price_note": "两人拼单，券后", "price_verified": true,
+      "conditions": ["group_buy", "coupon"], "conditions_met": false, "condition": "new",
+      "observed_at": "2025-01-01T09:05:00+08:00",
+      "match": {"model": "示例 A", "size": "200×230cm", "version": "标准", "units": 4}
+    }
+  ]
+}

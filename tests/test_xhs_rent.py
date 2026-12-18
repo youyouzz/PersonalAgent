@@ -30,6 +30,30 @@ class SearchTest(unittest.TestCase):
             self.assertEqual(url.hostname, "www.xiaohongshu.com")
             self.assertEqual(parse_qs(url.query), {"keyword": [item["query"]]})
 
+    def test_default_plan_has_no_sublet_terms(self):
+        default = [item["query"] for item in plan(DEFAULT)]
+        self.assertFalse([q for q in default if "转租" in q])
+        accepted = [item["query"] for item in plan(DEFAULT, referrals=True)]
+        self.assertEqual(accepted[:len(default)], default)
+        self.assertEqual([q for q in accepted if q not in default], [DEFAULT + " 转租 房东重新签"])
+
+    def test_owner_only_by_default_without_claiming_verified_ownership(self):
+        result = rank([BASE], today=TODAY, community=DEFAULT)
+        self.assertNotIn("租客引荐", result["分组"])
+        self.assertIn("未核实", result["范围"])
+        lead = result["分组"]["优先询问"][0]
+        self.assertTrue(any("尚未核实产权" in reason for reason in lead["reasons"]))
+        tenant = {**BASE, "role": "tenant", "contract": "owner", "evidence": "退租人称业主同意直接新签"}
+        for item in (tenant, {**tenant, "contract": "unknown"}, {**tenant, "contract": "takeover"}):
+            with self.subTest(contract=item["contract"]):
+                excluded = self.groups(item)["排除"]
+                self.assertEqual(len(excluded), 1)
+                self.assertIn("租客转租或引荐，默认只看业主本人", excluded[0]["reasons"])
+        # Relayed or unlabelled claims stay unverified leads, never owner leads or referrals.
+        for item in ({**tenant, "role": "unknown"}, {**BASE, "role": "relative"}):
+            with self.subTest(role=item["role"]):
+                self.assertTrue(self.groups(item)["待核"])
+
     def test_owner_needs_evidence_and_recent_detail(self):
         self.assertTrue(self.groups(BASE)["优先询问"])
         for changes in (dict(role="unknown", evidence="业主直租免佣"), dict(detail=False),
@@ -47,9 +71,10 @@ class SearchTest(unittest.TestCase):
 
     def test_new_signature_is_different_from_taking_over_a_lease(self):
         tenant = {**BASE, "role": "tenant", "evidence": "转租，原房东直接重签"}
-        self.assertTrue(self.groups({**tenant, "contract": "owner"})["租客引荐"])
-        self.assertTrue(self.groups({**tenant, "contract": "takeover"})["排除"])
-        self.assertTrue(self.groups(tenant)["排除"])
+        accepted = dict(referrals=True)
+        self.assertTrue(self.groups({**tenant, "contract": "owner"}, **accepted)["租客引荐"])
+        self.assertTrue(self.groups({**tenant, "contract": "takeover"}, **accepted)["排除"])
+        self.assertIn("未说明可与业主重签", self.groups(tenant, **accepted)["排除"][0]["reasons"])
 
     def test_budget_uses_fixed_fees_and_does_not_impute_free_services(self):
         flat = {**BASE, "rent": 4900}
