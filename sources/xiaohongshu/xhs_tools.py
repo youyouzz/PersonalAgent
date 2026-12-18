@@ -8,8 +8,8 @@ import json
 import re
 from urllib.parse import quote, urlsplit
 
-from routing import select_paths
-from xhs_source import (BLOCK, FALLBACK, FINAL, GROUP, MAX_ITEMS, PARTS, SORTS, VIAS,
+from core.routing import select_paths
+from sources.xiaohongshu.xhs_source import (BLOCK, FALLBACK, FINAL, GROUP, MAX_ITEMS, PARTS, SORTS, VIAS,
                         _action, _code, _DAY, _excerpt, _fields, _query, _string_list,
                         _TOKEN, note_id, note_key, page_date, parse_time, redact,
                         sensitive_reason, signed_url)

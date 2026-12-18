@@ -18,10 +18,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "sources/xiaohongshu"
-sys.path.insert(0, str(SOURCE))
-import xhs_source as xs
-import xhs_tools as xt
-from xhs_source import normalize, note_id, validate_result
+sys.path.insert(0, str(ROOT))
+from sources.xiaohongshu import xhs_source as xs, xhs_tools as xt
+from sources.xiaohongshu.xhs_source import normalize, note_id, validate_result
 sys.path.pop(0)
 
 
@@ -687,9 +686,13 @@ class CliTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.dir = Path(tmp.name)
-        for name in ("xhs_source.py", "xhs_tools.py", "routing.py"):
+        root = Path(tmp.name)
+        self.dir = root / "sources/xiaohongshu"
+        self.dir.mkdir(parents=True)
+        for name in ("xhs_source.py", "xhs_tools.py"):
             shutil.copy(SOURCE / name, self.dir / name)
+        (root / "core").mkdir()
+        shutil.copy(ROOT / "core/routing.py", root / "core")
 
     def call(self, *args, data=None, fails=False):
         stdin = data if isinstance(data, str) or data is None else json.dumps(data)

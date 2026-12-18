@@ -1,6 +1,6 @@
 # 租房技能与深圳调研
 
-[返回 PersonalAgent](../../README.md) · [月租与空置成本试算](../../work/rent-choice.html)
+[返回 PersonalAgent](../../README.md) · [月租与空置成本试算](rent-choice.html)
 
 ## 对助手说什么
 

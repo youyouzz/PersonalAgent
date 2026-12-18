@@ -2,8 +2,8 @@
 
 from datetime import date
 
-from xhs_source import KEY_PREFIX, VIAS, validate_result
-from receipts import fingerprint
+from sources.xiaohongshu.xhs_source import KEY_PREFIX, VIAS, validate_result
+from core.receipts import fingerprint
 from rental import iso_day, normalize
 from tracking import conditions, feedback, link, track
 

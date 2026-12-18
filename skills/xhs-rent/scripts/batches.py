@@ -1,8 +1,8 @@
 """Adapt material or host receipts to small, typed rental observations."""
 
-from receipts import checked_results, fingerprint
+from core.receipts import checked_results, fingerprint
 from rental import FACTS, normalize
-from xhs_source import BLOCK, validate_result
+from sources.xiaohongshu.xhs_source import BLOCK, validate_result
 
 
 def _row(item, via):

@@ -2,9 +2,11 @@
 
 from datetime import date, datetime, timedelta, timezone
 import re
+import os
+from pathlib import Path
 
 from batches import coverage_report
-from receipts import fingerprint
+from core.receipts import fingerprint
 from rental import DEFAULT, FACTS, iso_day, normalize, short_text, summarize
 
 EVENT = "rent-event/1"
@@ -15,6 +17,18 @@ DEFAULTS = {"community": DEFAULT, "budget": None, "layout": None, "move_in": Non
 LABELS = {"role": "发布方", "status": "招租状态", "contract": "签约关系", "payee": "收款方",
           "community": "小区", "layout": "户型", "rent": "月租", "fees": "每月固定费",
           "available": "最早入住日"}
+
+
+def open_store(task, profile="default"):
+    """Honor pre-rename workspaces without importing filesystem locks for one-shot use."""
+    from core.workspace import Store
+
+    root = os.environ.get("PERSONAL_AGENT_HOME") or os.environ.get("RENTAGENT_HOME")
+    if not root:
+        legacy = Path.home() / ".local" / "share" / "rentagent"
+        if legacy.is_dir():
+            root = legacy
+    return Store(task, profile, skill="xhs-rent", schema=EVENT, root=root)
 
 
 def conditions(values):

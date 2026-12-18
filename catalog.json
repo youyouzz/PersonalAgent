@@ -5,6 +5,7 @@
       "description": "小红书站内搜索与读帖，按授权能力选择路径，校验只读调用和来源回执",
       "entry": "xhs_source.py",
       "guide": "hosts.md",
+      "modules": ["share.py", "xhs_tools.py"],
       "actions": ["search", "read"]
     }
   },

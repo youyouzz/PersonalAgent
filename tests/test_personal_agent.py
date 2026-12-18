@@ -56,12 +56,12 @@ class PersonalAgentTest(unittest.TestCase):
             self.assertEqual(result["items"], record["items"])
         self.assertFalse((self.tmp / ".local").exists())
 
-    def test_discovery_links_and_cli_use_the_same_skill(self):
+    def test_skill_entry_matches_catalog_and_requires_no_discovery_tree(self):
         expected = self.run_json("skill", "xhs-rent", "plan", "--brief")
-        for host in (".agents", ".claude"):
-            skill = ROOT / host / "skills" / "xhs-rent"
-            self.assertEqual(skill.resolve(), ROOT / "skills/xhs-rent")
-            self.assertEqual(self.run_json("plan", "--brief", script=skill / "scripts/search.py"), expected)
+        entry = ROOT / "skills" / "xhs-rent" / load()["skills"]["xhs-rent"]["entry"]
+        self.assertEqual(self.run_json("plan", "--brief", script=entry), expected)
+        for folder in ("skills", "sources", "core"):
+            self.assertFalse([p for p in (ROOT / folder).rglob("*") if p.is_symlink()])
 
     def test_store_schema_and_skill_isolation(self):
         a = Store("watch", skill="books", schema="book/1", root=self.tmp)
@@ -121,13 +121,13 @@ class PersonalAgentTest(unittest.TestCase):
         self.assertEqual(self.run_json("pack", "xhs-rent", script=cli), first)
         with zipfile.ZipFile(first["path"]) as z:
             self.assertFalse(any(stat.S_ISLNK(entry.external_attr >> 16) for entry in z.infolist()))
-            self.assertIn("xhs-rent/references/hosts.md", z.namelist())
+            self.assertIn("xhs-rent/scripts/sources/xiaohongshu/hosts.md", z.namelist())
             self.assertFalse(any(f.endswith(".jsonl") for f in z.namelist()))
             z.extractall(self.tmp)
         shutil.rmtree(root)
         scripts = self.tmp / "xhs-rent/scripts"
         route = self.run_json("route", "--action", "search", "--query", "沙发",
-                              "--have", "host.browser", script=scripts / "xhs_source.py")
+                              "--have", "host.browser", script=scripts / "sources/xiaohongshu/xhs_source.py")
         self.assertEqual(route["steps"][0]["via"], "host.browser")
         run = self.run_json("track", "--task", "demo", "--run", "first",
                             data=[], script=scripts / "search.py")

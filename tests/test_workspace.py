@@ -14,10 +14,10 @@ from unittest import mock
 
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skills/xhs-rent/scripts"
-sys.path.insert(0, str(SCRIPTS))
-import task_store
-from workspace import Store
-sys.path.pop(0)
+sys.path[:0] = [str(SCRIPTS), str(SCRIPTS.parents[2])]
+from core import workspace as task_store
+from tracking import open_store as Store
+del sys.path[:2]
 
 SECRET = "合成标记-0000"
 
@@ -31,8 +31,11 @@ def append(*events):
 
 
 def child(code, *args, timeout=60):
-    """Run a snippet in a fresh interpreter that imports workspace from the skill directory."""
-    prelude = "import sys; sys.path.insert(0, sys.argv[1]); import workspace, task_store\n"
+    """Run a snippet in a fresh interpreter that imports the shared store and its skill binding."""
+    prelude = ("import sys, pathlib\n"
+               "sys.path[:0] = [sys.argv[1], str(pathlib.Path(sys.argv[1]).parents[2])]\n"
+               "from core import workspace as task_store\n"
+               "from tracking import open_store as Store\n")
     return subprocess.Popen([sys.executable, "-I", "-c", prelude + code, str(SCRIPTS), *args],
                             env=dict(os.environ))
 
@@ -226,7 +229,7 @@ class AtomicityTest(Base):
     def test_killed_writer_leaves_previous_version_and_next_write_cleans_up(self):
         code = ("import os\n"
                 "task_store._sync = lambda fd: os._exit(17)\n"
-                "workspace.Store('t').update(lambda c: c + [{'schema': 'rent-event/1', 'type': 'x', 'n': sys.argv[2]}])\n")
+                "Store('t').update(lambda c: c + [{'schema': 'rent-event/1', 'type': 'x', 'n': sys.argv[2]}])\n")
         proc = child(code, SECRET)
         self.assertEqual(proc.wait(60), 17)
         leftovers = [name for name in self.files(self.store) if name != self.store.path.name]
@@ -282,7 +285,7 @@ class ConcurrencyTest(Base):
 
     def test_processes_do_not_lose_updates(self):
         code = ("import time\n"
-                "store = workspace.Store('并发')\n"
+                "store = Store('并发')\n"
                 "def add(n):\n"
                 "    def transform(current):\n"
                 "        time.sleep(0.005)\n"

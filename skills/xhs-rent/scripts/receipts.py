@@ -1,1 +1,0 @@
-../../../core/receipts.py

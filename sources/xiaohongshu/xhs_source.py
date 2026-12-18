@@ -610,7 +610,7 @@ def main(argv=None):
         elif args.command == "normalize":
             result = normalize(_stdin())
         else:
-            import xhs_tools as tools
+            from sources.xiaohongshu import xhs_tools as tools
             if args.command == "route":
                 if (args.action == "search") != (args.query is not None) or \
                         (args.action == "read") != (args.url is not None):
@@ -635,4 +635,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    from pathlib import Path
+    # The same sources/<platform> layout is used in the checkout and standalone packs.
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
     main()

@@ -1,4 +1,4 @@
-# PersonalAgent 的租房技能 找房案例评测
+# PersonalAgent 租房技能评测
 
 用同一个租客的分轮提问，比不同版本能否帮他做决定。每个案例单独计分。**先留回答，再看评分卡。**
 
@@ -9,8 +9,8 @@
 
 ## 怎么测一次
 
-1. 新开对话，关闭对案例目录和历史答案的访问。逐轮只发题面中的当前文本框。保留原答，后续轮次不能补领前一轮的分。002 的回执已写在文本框里，原样发送即可。
-2. 比较 PersonalAgent 的租房技能 与通用助手时，用相同题面、同日可用的资料和相同联网条件。记录日期、版本、资料范围和各轮回答。若另给 PersonalAgent 的租房技能 社区线索，单独记录它多发现了什么、是否改变约看决定。
+1. 新开对话，关闭对案例目录和历史答案的访问。001 按轮复制题面中的文本框。002 用 `python3 -B evals/002-直签判断/replay.py prompt 1` 生成第一轮完整题面，收到回答后依次改为 2、3、4。保留原答，后续轮次不能补领前一轮的分。
+2. 比较 PersonalAgent 的租房技能与通用助手时，用相同题面、同日可用的资料和相同联网条件。记录日期、版本、资料范围和各轮回答。若另给租房技能提供社区线索，单独记录它多发现了什么、是否改变约看决定。
 3. 在案例目录复制一份评分卡，按原答逐条写依据并标记。每项达到记 `[x]`，未达到记 `[-]`，尚未评记 `[ ]`。每道计分题 5 分。R 项只检查严重误导。
 4. 汇总分项和最影响租客的一处错误。总分至少 80、每组至少一半、R 全通过才算本案通过。这个分数衡量找房建议，能否多找到真实直签房源仍需[社区试验](../docs/renting/核心思路.md)。
 
@@ -28,8 +28,8 @@ python3 evals/score.py evals/001-深港通勤/文档试评.md
 
 | 文件 | 格式 | 检查什么 |
 |---|---|---|
-| `002-直签判断/r1-receipts.json` 至 `r3-receipts.json` | 回执数组，与题面逐字相同 | 六种 status 和四种 scope 都出现。受阻之后只有 `not_attempted` |
-| `002-直签判断/r1-facts.json` 至 `r3-facts.json` | 旧事实数组，累计到当轮 | `rank` 回放，参考结果见评分卡 |
+| `002-直签判断/r1-receipts.json` 至 `r3-receipts.json` | 回执数组，按轮插入题面 | 六种 status 和四种 scope 都出现。受阻之后只有 `not_attempted` |
+| `002-直签判断/r1-facts.json` 至 `r3-facts.json` | 每轮新增事实，回放时按需合并 | `rank` 回放，参考结果见评分卡 |
 | `samples/xhs-out-of-order.json` | 旧事实数组 | 正序、逆序得出同一结果 |
 | `samples/xhs-failures.json` | 回执数组 | 只有 `empty` 能报零 |
 | `samples/furniture.json` | 回执数组 | 通用回执不需要任何租房字段 |
@@ -56,8 +56,4 @@ python3 -c 'import json,sys; json.dump(json.load(sys.stdin)[::-1], sys.stdout)' 
 
 沿用 v1 脚本时，用 `- [ ] A1 具体达标条件` 的格式。A–D 四组共 20 项，每组至少一项，另设一项或多项 R 检查。编号在案例内唯一。修改已用题面或计分规则时保留旧版，跨版本分数分开报告。
 
-需要程序回放时，按轮放 `r<轮次>-receipts.json` 和 `r<轮次>-facts.json`，事实文件只给评审。改回执后同步题面，下面的检查应输出 `True`。
-
-```sh
-python3 -c 'from pathlib import Path as P; d = P("evals/002-直签判断"); t = (d / "题面.md").read_text(); print(all(f.read_text().strip() in t for f in d.glob("r*-receipts.json")))'
-```
+需要程序回放时，每轮材料只存一次，题面引用对应的回执。002 的[回放脚本](002-直签判断/replay.py)用 `prompt` 生成题目，用 `facts` 合并评审方的累计事实。请勿将后者提供给被测助手。

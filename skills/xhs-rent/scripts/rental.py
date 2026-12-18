@@ -5,8 +5,8 @@ from datetime import date
 import re
 import unicodedata
 
-from receipts import fingerprint
-from xhs_source import note_id, parse_time, sensitive_reason
+from core.receipts import fingerprint
+from sources.xiaohongshu.xhs_source import note_id, parse_time, sensitive_reason
 
 
 DEFAULT = "大冲新城花园"

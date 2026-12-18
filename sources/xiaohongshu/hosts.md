@@ -1,6 +1,6 @@
 # 宿主与平台操作
 
-实搜或补读小红书前读本页。它说明当前环境能用哪些路径、命令怎么写、失败后怎么停，以及读到的内容怎样交回校验。命令从已安装的技能目录运行。单独使用平台时，在仓库根目录把 `python3 -B scripts/xhs_source.py` 换成 `python3 -B agent.py source xiaohongshu`。分享码核验脚本位于 `sources/xiaohongshu/share.py`。
+实搜或补读小红书前读本页。它说明当前环境能用哪些路径、命令怎么写、失败后怎么停，以及读到的内容怎样交回校验。下文命令相对于这份指南所在的平台目录执行。使用完整仓库时，也可在仓库根目录把 `python3 -B xhs_source.py` 换成 `python3 -B agent.py source xiaohongshu`。
 
 脚本只生成和检查调用，不联网，也不启动任何工具。宿主按用户授权执行，再把结果交回脚本校验。回执只记录读到了什么，不含租金、户型等判断。
 
@@ -20,8 +20,8 @@
 ## 2. 按动作选路径
 
 ```bash
-python3 -B scripts/xhs_source.py route --action search --have opencli,host.browser --query '大冲新城花园 房东直租'
-python3 -B scripts/xhs_source.py route --action read --have mcp,host.browser --url '<搜索结果给出的笔记链接>'
+python3 -B xhs_source.py route --action search --have opencli,host.browser --query '大冲新城花园 房东直租'
+python3 -B xhs_source.py route --action read --have mcp,host.browser --url '<搜索结果给出的笔记链接>'
 ```
 
 `route` 为每个需要读的部分选一条路径。读帖分四部分：`body` 正文、`author_replies` 作者回复、`images` 图片中的文字、`share_link` 可重开的分享链接。搜索只有 `results`。
@@ -78,7 +78,7 @@ python3 -B scripts/xhs_source.py route --action read --have mcp,host.browser --u
 发帖、评论、回复、点赞、收藏、关注、删除、下载、私信、查看个人主页和个人通知一律拒绝。执行前把调用交给 `check-call` 检查。宿主能拦截工具时，应同时用名单过滤工具列表。若宿主无法强制拦截，这份名单只是操作指引，不能宣称已经隔离。
 
 ```bash
-echo '<调用 JSON>' | python3 -B scripts/xhs_source.py check-call
+echo '<调用 JSON>' | python3 -B xhs_source.py check-call
 ```
 
 ```json
@@ -92,8 +92,8 @@ echo '<调用 JSON>' | python3 -B scripts/xhs_source.py check-call
 宿主把每次尝试读到的内容写成材料，再用 `normalize` 生成回执。状态、缺项、错误和路径由脚本推出，不用手填。
 
 ```bash
-echo '<材料 JSON>' | python3 -B scripts/xhs_source.py normalize
-echo '<回执 JSON>' | python3 -B scripts/xhs_source.py validate
+echo '<材料 JSON>' | python3 -B xhs_source.py normalize
+echo '<回执 JSON>' | python3 -B xhs_source.py validate
 ```
 
 | 材料字段 | 写法 |
@@ -160,7 +160,7 @@ OpenCLI 的输出可以直接转成一次尝试，再放进材料的 `attempts`�
 
 ```bash
 out=$(opencli xiaohongshu note "$URL" -f json); code=$?
-printf '%s' "$out" | python3 -B scripts/xhs_source.py opencli-attempt note --exit-code "$code" --excerpt '更正月租为5400元'
+printf '%s' "$out" | python3 -B xhs_source.py opencli-attempt note --exit-code "$code" --excerpt '更正月租为5400元'
 ```
 
 ### 回执状态
@@ -250,7 +250,7 @@ Agent Reach 超时后换浏览器补读：
 3. 先搜小区全称加房东直租，再查业主自租或只写出租的帖子。从不同关键词中挑有希望的卡片，点进原帖读正文、日期和作者回复。看完回到结果页，不重复打开同一篇。
 4. 当前环境能把截图交给模型看时，才算有 `host.vision`。否则图片记为缺项。
 5. 出现登录、验证码或访问限制时停下，请用户本人在该标签页处理。不读取或索要凭据。不用 `preview_evaluate` 调站内接口或读 Cookie，也不改用其他账号或镜像。
-6. 需要可重开的链接时，在原帖点“分享 → 扫码分享”，只把可见的笔记分享码 PNG 交给 `scripts/share.py` 在本机解析。拿到核对过的链接后，才能把 `share_link` 计入已读。链接只发给请求者，不写进回执。
+6. 需要可重开的链接时，在原帖点“分享 → 扫码分享”，只把可见的笔记分享码 PNG 交给 `share.py` 在本机解析。拿到核对过的链接后，才能把 `share_link` 计入已读。链接只发给请求者，不写进回执。
 7. 结束前关闭自己打开的标签页，用户要求保留的除外。
 
 ## 8. 其他宿主

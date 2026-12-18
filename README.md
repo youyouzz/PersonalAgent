@@ -35,11 +35,13 @@ python3 -B agent.py skill xhs-rent rank --today 2026-12-18 --budget 5600 < evals
 
 ### 安装和扩展
 
-使用整个仓库时，从 [AGENTS.md](AGENTS.md) 开始。`.agents/skills` 与 `.claude/skills` 通过相对链接指向同一份技能源码。能否自动发现取决于宿主。
+仓库只维护一份 [skills/](skills/) 源码。使用整个仓库时，从 [AGENTS.md](AGENTS.md) 或技能的 [SKILL.md](skills/xhs-rent/SKILL.md) 开始。前者说明如何使用整个项目，后者只描述一项任务。`skills/xhs-rent/agents/openai.yaml` 提供技能的显示名称和默认提示。
 
-只要一个技能时，运行 `python3 -B agent.py pack xhs-rent`。把生成的 `dist/xhs-rent.zip` 解压到目标宿主的技能目录。包内已包含通用代码和对应的平台适配器，不依赖原仓库路径。直接复制源目录时须保留链接的目标内容。解析分享二维码才需要 Pillow 和 zxing-cpp。
+仓库默认不创建 `.agents/skills` 和 `.claude/skills`。依赖这些路径自动发现技能的宿主，可显式加载 `SKILL.md`，也可按需安装独立包。直接使用命令行不需要任何隐藏目录。
 
-新增平台时，在 `sources/<平台名>/` 实现只读动作和回执校验，在目录清单中登记入口和指南。新增技能时，在 `skills/<技能名>/` 写 `SKILL.md`、脚本和样例，登记所用来源。共用模块通过相对文件链接接入，打包时展开为普通文件。不要将平台账号、租约判断或具体行业字段写进通用模块。
+独立安装时，在根目录运行 `python3 -B agent.py pack xhs-rent`，再将 `dist/xhs-rent.zip` 解压到目标宿主的技能目录。包内包含共用模块和声明的平台依赖。单独拷贝源码中的技能子目录会缺少这些依赖。安装包可重新生成，不提交到 Git。只有解析分享二维码需要 Pillow 和 zxing-cpp。
+
+新增平台时，在 `sources/<平台名>/` 实现只读动作和回执校验，在 [catalog.json](catalog.json) 登记入口、指南及打包所需的其他模块。新增技能时，在 `skills/<技能名>/` 写 `SKILL.md`、脚本和样例，登记所用来源。脚本直接导入共用模块，不复制代码或创建链接。
 
 ### 个人记录
 

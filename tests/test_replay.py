@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
+import zipfile
 import subprocess
 import sys
 import tempfile
@@ -13,6 +13,10 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from core.catalog import bundle, load
+sys.path.pop(0)
+
 SKILL = ROOT / "skills/xhs-rent"
 NOTE = "a" * 24
 OTHER = "b" * 24
@@ -41,7 +45,10 @@ class PortableTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.home = self.root / "private"
-        self.package = shutil.copytree(SKILL, self.root / "installed" / "xhs-rent")
+        package = bundle(load(), "xhs-rent", output=self.root)
+        with zipfile.ZipFile(package["path"]) as archive:
+            archive.extractall(self.root / "installed")
+        self.package = self.root / "installed/xhs-rent"
 
     def call(self, *args, data=None, fails=False, original=False):
         script = (SKILL if original else self.package) / "scripts/search.py"
@@ -78,10 +85,10 @@ class PortableTest(unittest.TestCase):
                     target = (doc.parent / link.split("#")[0]).resolve()
                     self.assertIn(self.package.resolve(), target.parents)
                     self.assertTrue(target.is_file(), str(target))
-        host = (self.package / "references/hosts.md").read_text(encoding="utf-8")
+        host = (self.package / "scripts/sources/xiaohongshu/hosts.md").read_text(encoding="utf-8")
 
         def source(*args, data=None):
-            proc = subprocess.run([sys.executable, "-B", "scripts/xhs_source.py", *args],
+            proc = subprocess.run([sys.executable, "-B", "scripts/sources/xiaohongshu/xhs_source.py", *args],
                                   input=json.dumps(data), capture_output=True, text=True,
                                   cwd=self.package, timeout=8, env={**os.environ, "PYTHONPATH": ""})
             self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -246,10 +253,20 @@ class PortableTest(unittest.TestCase):
 
     def test_all_receipt_fixtures_and_failed_target_erasure(self):
         folder = ROOT / "evals/002-直签判断"
-        prompt = (folder / "题面.md").read_text(encoding="utf-8")
+        def render(command, index):
+            return subprocess.check_output([sys.executable, "-B", str(folder / "replay.py"),
+                                            command, str(index)], cwd=self.root, text=True)
+
+        cumulative = []
+        self.assertNotIn("{{", render("prompt", 4))
         for index, detail_count in enumerate([5, 4, 1], 1):
             raw = (folder / f"r{index}-receipts.json").read_text(encoding="utf-8").strip()
-            self.assertIn(raw, prompt)
+            prompt = render("prompt", index)
+            self.assertEqual(prompt.count(raw), 1)
+            self.assertNotIn("{{", prompt)
+            cumulative.extend(json.loads((folder / f"r{index}-facts.json").read_text()))
+            self.assertEqual(len(cumulative), (6, 12, 15)[index - 1])
+            self.assertEqual(json.loads(render("facts", index)), cumulative)
             data = json.loads(raw)
             result = self.save("data" + str(index), data)
             self.assertEqual(result["覆盖"]["已读详情数"], detail_count)
@@ -265,7 +282,7 @@ class PortableTest(unittest.TestCase):
     def test_non_rental_source_does_not_require_rental_fields(self):
         raw = (ROOT / "evals/samples/furniture.json").read_text(encoding="utf-8")
         for r in json.loads(raw):
-            run = subprocess.run([sys.executable, "-B", str(self.package / "scripts/xhs_source.py"),
+            run = subprocess.run([sys.executable, "-B", str(self.package / "scripts/sources/xiaohongshu/xhs_source.py"),
                                   "validate"], input=json.dumps(r), text=True, capture_output=True,
                                  cwd=self.root, timeout=8)
             self.assertEqual(run.returncode, 0, run.stderr)

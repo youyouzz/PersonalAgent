@@ -10,3 +10,7 @@ dist/
 *.sqlite*
 *.db
 .private/
+
+# Optional per-host discovery paths are local, never a second source tree.
+/.agents/
+/.claude/

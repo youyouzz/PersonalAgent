@@ -4,14 +4,23 @@ import argparse
 from datetime import date, datetime, timedelta, timezone
 import json
 import sys
+from pathlib import Path
 from urllib.parse import quote
 
+# Standalone packs place the shared packages alongside this entry point.
+_scripts = Path(__file__).resolve().parent
+if __name__ == "__main__" and not (_scripts / "core").is_dir():
+    root = _scripts.parent.parent.parent
+    if not (root / "catalog.json").is_file():
+        sys.exit("技能目录缺少共享模块，请在原仓库用 agent.py pack xhs-rent 构建独立包")
+    sys.path.insert(0, str(root))
+
 from batches import coverage_report, parse_batch
-from rental import DEFAULT, classify, normalize, report, short_text
+from rental import DEFAULT, report, short_text
 from tracking import (ACTIONS, RELATIONS, conditions, criteria, feedback, link,
-                      remove, track, view)
+                      open_store, remove, track, view)
 from transfer import restore
-from xhs_source import BLOCK, load_json, note_id
+from sources.xiaohongshu.xhs_source import BLOCK, load_json
 
 
 EXAMPLE = """
@@ -117,8 +126,7 @@ def execute(args):
         rows, coverage = parse_batch(data)
 
     # One-shot commands never open or create a workspace, even on import-limited hosts.
-    from workspace import Store
-    store = Store(args.task, args.profile)
+    store = open_store(args.task, args.profile)
     if cmd == "forget" and args.all:
         store.delete()
         return {"操作": cmd, "事件数": 0, "结果": "已完成"}

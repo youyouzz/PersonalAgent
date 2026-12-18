@@ -8,10 +8,10 @@ from urllib.parse import parse_qs, urlsplit
 
 
 scripts = Path(__file__).resolve().parents[1] / "skills/xhs-rent/scripts"
-sys.path.insert(0, str(scripts))
+sys.path[:0] = [str(scripts), str(scripts.parents[2])]
 from search import DEFAULT, plan, rank
-from share import checked_link
-sys.path.pop(0)
+from sources.xiaohongshu.share import checked_link
+del sys.path[:2]
 
 
 TODAY = date(2026, 12, 18)
