@@ -23,6 +23,47 @@ SUB = "https://www.youtube.com/api/timedtext?v=" + VIDEO
 
 
 class CaptionGuardTest(unittest.TestCase):
+    def test_copy_single_track_in_one_read_without_clipping_repeated_cues(self):
+        target = "https://www.bilibili.com/video/BV1234567890/?p=2"
+        args = ["run", "--action", "read", "--target", target + "&vd_source=SECRET", "--via", "opencli-text"]
+        rows = [{"start": 0.04, "end": 2.85, "text": "重复"}, {"start": 2.85, "end": 4.88, "text": "重复"},
+                {"start": 90, "end": 92, "text": "结尾 https://example.com/SECRET"}]
+        data = {"url": target, "subtitles": rows, "track": "auto", "lang": "ai-zh"}
+        for flags, expected in [(["--copy"], "重复\n重复\n结尾 ＊"),
+                                (["--copy", "timed"], "[00:00.04 - 00:02.85] 重复\n[00:02.85 - 00:04.88] 重复\n"
+                                                     "[01:30.00 - 01:32.00] 结尾 ＊")]:
+            output = io.StringIO()
+            with self.subTest(flags=flags), patch.object(sys, "platform", "darwin"), \
+                    patch("os.path.isfile", return_value=True), patch("core.video.MAX_SEGMENTS", 1), \
+                    patch.object(bilibili, "fetch", return_value=data) as read, \
+                    patch.object(subprocess, "run") as copy, patch.object(sys, "stdout", output):
+                self.assertEqual(platforms.source_main("bilibili", args + flags), 0)
+                read.assert_called_once_with(target)
+                copy.assert_called_once()
+                self.assertEqual(copy.call_args.args[0], ["/usr/bin/pbcopy"])
+                self.assertEqual(copy.call_args.kwargs["input"].decode(), expected)
+                self.assertEqual(json.loads(output.getvalue())["copied"], 3)
+                self.assertNotIn("SECRET", output.getvalue())
+                self.assertNotIn("重复", output.getvalue())
+
+    def test_copy_never_overwrites_clipboard_on_empty_or_blocked_reads(self):
+        target = {"target": "BV1234567890"}
+        with patch.object(sys, "platform", "darwin"), patch("os.path.isfile", return_value=True), \
+                patch.object(subprocess, "run", side_effect=AssertionError("unexpected clipboard access")), \
+                patch.object(bilibili, "fetch") as read:
+            for action, params, via in [("read", target, "opencli"), ("search", {"query": "示例"}, "opencli-text")]:
+                with self.assertRaises(ValueError):
+                    platforms.execute("bilibili", action, params, via, copy_mode="plain")
+            read.assert_not_called()
+            for error in ("NO_CONTENT", "NEED_LOGIN", "CAPTCHA", "ACCESS_RESTRICTED"):
+                read.return_value = {"error": error}
+                result = platforms.execute("bilibili", "read", target, "opencli-text", copy_mode="plain")
+                self.assertEqual(result["error"], {"code": error})
+            read.return_value = {"url": "https://www.bilibili.com/video/BV1234567890/", "truncated": True,
+                                 "subtitles": [{"start": 1, "end": 2, "text": "节选"}]}
+            with self.assertRaises(ValueError):
+                platforms.execute("bilibili", "read", target, "opencli-text", copy_mode="timed")
+
     @unittest.skipUnless(shutil.which("node"), "optional Node.js reader")
     def test_bilibili_text_requests_in_mock_tab(self):
         version = subprocess.check_output(["node", "-v"], text=True, timeout=5)

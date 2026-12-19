@@ -57,7 +57,9 @@ _MS = re.compile(r"(\d{1,3}):(\d{1,2})(?:[.,](\d{1,3}))?")
 _SEC = re.compile(r"(\d{1,5})(?:\.(\d{1,3}))?s?")
 _DURATION = re.compile(r"(?:\d{1,2}:)?\d{1,3}:\d{2}")
 _ARROW = re.compile(r"\s*(\S+)\s+-->\s+(\S+)(?:\s.*)?")
-_STAMP = r"[\[(]?((?:\d{1,2}:)?\d{1,3}:\d{2}(?:[.,]\d{1,3})?)[\])]?"
+_TIME = r"((?:\d{1,2}:)?\d{1,3}:\d{2}(?:[.,]\d{1,3})?)"
+_STAMP = r"[\[(]?" + _TIME + r"[\])]?"
+_RANGE = re.compile(r"\[" + _TIME + r"[ \t]*-[ \t]*" + _TIME + r"\][ \t]*(.*)")
 _STAMP_ONLY = re.compile(_STAMP)
 _STAMP_LEAD = re.compile(_STAMP + r"\s+(\S.*)")
 _DATE = re.compile(r"(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?"
@@ -297,7 +299,7 @@ def subtitle_text(text):
     `skipped` is True when some SRT or WebVTT blocks had a timing line that could not be read.
     """
     text = text.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
-    if "-->" not in text:
+    if "-->" not in text or _RANGE.fullmatch(text.partition("\n")[0].strip()):
         return _transcript(text), False
     cues, skipped = [], False
     for block in re.split(r"\n[ \t]*\n", text.strip()):
@@ -325,6 +327,14 @@ def _transcript(text):
         line = raw.strip()
         if not line:
             continue
+        # Copied subtitles include explicit end times. Keep the gaps between cues.
+        interval = _RANGE.fullmatch(line)
+        if interval:
+            start, end = seconds(interval[1]), seconds(interval[2])
+            if end < start:
+                raise ValueError("字幕的结束时间不能早于开始时间")
+            cues.append([start, end, [interval[3]]])
+            continue
         match = _STAMP_ONLY.fullmatch(line) or _STAMP_LEAD.fullmatch(line)
         start = None
         if match:
@@ -341,7 +351,8 @@ def _transcript(text):
     following = None  # A timed line runs until the next timed line starts.
     for cue in reversed(cues):
         if cue[0] is not None:
-            cue[1] = following if following is not None and following >= cue[0] else cue[0]
+            if cue[1] is None:
+                cue[1] = following if following is not None and following >= cue[0] else cue[0]
             following = cue[0]
     return [(start, end, "\n".join(lines)) for start, end, lines in cues]
 
@@ -358,6 +369,24 @@ def subtitle_rows(rows):
             raise ValueError("只有结束时间的字幕无法定位")
         cues.append((start, end, row["text"]))
     return cues
+
+
+def caption_lines(rows, *, timed):
+    """Format the selected track before merging, deduplication or receipt limits."""
+    def stamp(value):
+        minutes, rest = divmod(round(value * 100), 6000)
+        seconds, hundredths = divmod(rest, 100)
+        prefix = f"{minutes:02d}" if minutes < 1000 else f"{minutes // 60}:{minutes % 60:02d}"
+        return f"{prefix}:{seconds:02d}.{hundredths:02d}"
+
+    lines = []
+    for start, end, text in subtitle_rows(rows):
+        if start is None or end is None or end < start or not isinstance(text, str):
+            raise ValueError("字幕条目不完整，未复制")
+        line = clean(text)
+        if line:
+            lines.append(f"[{stamp(start)} - {stamp(end)}] {line}" if timed else line)
+    return lines
 
 
 def _tidy(cues):

@@ -41,6 +41,17 @@ python3 -B agent.py source bilibili normalize --action read --target BV1Te5tVide
 - `--via opencli` 会访问首页，只有宿主已阻止音视频请求时才可用。`--media-blocked` 仅声明该条件，没有此声明会返回 `not_attempted / POLICY_DENIED`。宿主自行调用时，先用 `check-call` 核对 `argv` 与 `route` 给出的完全一致。
 - 路由不传 `--lang`，OpenCLI 读视频的第一条字幕轨，回执的 `lang` 是实际读到的语言。需要其他语言时请用户提供字幕。`host.websearch` 和 `manual` 由宿主处理，再用 `normalize` 交回。
 
+### 在 macOS 上复制整条字幕
+
+用户明确要求写入系统剪贴板时，在 `run --action read --via opencli-text` 后加 `--copy`。默认复制纯文本，每条字幕一行。加 `--copy timed` 可以保留起止时间。将示例 BV 号替换为实际目标，两种格式任选其一。
+
+```bash
+python3 -B agent.py source bilibili run --action read --target BV1Te5tVide0 --via opencli-text --copy
+python3 -B agent.py source bilibili run --action read --target BV1Te5tVide0 --via opencli-text --copy timed
+```
+
+一次只读取第一条字幕轨。复制前清理样式、链接和联系方式，保留重复句和分段前的全部有效字幕行，不受摘要回执的 400 段上限影响。成功时输出复制行数、格式、规范链接、语言和字幕类型。无字幕、材料截断或读取受阻时不调用 `pbcopy`。默认不读写剪贴板。
+
 ## 4. 交回给 normalize 的内容
 
 OpenCLI 成功时，把 stdout 的 JSON 原样交回。网页搜索结果和用户贴来的搜索结果按下面的格式整理：
@@ -58,7 +69,7 @@ OpenCLI 成功时，把 stdout 的 JSON 原样交回。网页搜索结果和用�
 ```
 
 - `url` 必须是同一个视频和分P，否则报错。
-- `subtitles` 可以是 SRT 或 WebVTT 全文、带时间的文字稿（每行前或上一行是 `01:02` 这样的时间），也可以是 `[{"start", "end", "text"}]`。时间可写秒数、`12.5s`、`01:02` 或 `00:01:02,500`。纯文本也接受，但会缺 `timestamps`。
+- `subtitles` 可以是 SRT 或 WebVTT 全文、带时间的文字稿（例如 `01:02 第一句` 或从字幕提取器复制的 `[00:01.20 - 00:03.85] 第一句`），也可以是 `[{"start", "end", "text"}]`。时间可写秒数、`12.5s`、`01:02` 或 `00:01:02,500`。纯文本也接受，但会缺 `timestamps`。
 - `track` 写字幕来源：`uploaded` 是作者或平台人工上传，`auto` 是平台自动生成，`translated` 是翻译轨，`unknown` 是不清楚。不确定就写 `unknown`，不要猜。
 - `truncated` 表示只给了部分字幕。材料只接受上面五个字段。
 

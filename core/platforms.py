@@ -259,19 +259,47 @@ def _opencli_reads(site):
     return None  # Unknown layout or old manifest, not proof that a command is missing.
 
 
-def execute(source, action, params, via, *, allow_metered=False, media_blocked=False):
+def _copy_captions(data, mode):
+    from core.video import caption_lines
+
+    if data.get("truncated") or not isinstance(data.get("subtitles"), list):
+        raise ValueError("未取得完整字幕，未复制")
+    lines = caption_lines(data["subtitles"], timed=mode == "timed")
+    if not lines:
+        raise ValueError("字幕为空，未复制")
+    try:
+        subprocess.run(["/usr/bin/pbcopy"], input="\n".join(lines).encode("utf-8"), check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10,
+                       env={**os.environ, "LC_ALL": "en_US.UTF-8"})
+    except (OSError, subprocess.SubprocessError):
+        raise ValueError("已读到字幕，但写入系统剪贴板失败") from None
+    return len(lines)
+
+
+def execute(source, action, params, via, *, allow_metered=False, media_blocked=False, copy_mode=None):
     """Run a registered reader or adapter-generated argv, never a command supplied on stdin."""
     selected = next((s for s in routes(source, action, params) if s["via"] == via), None)
     module = adapter(source)
+    if copy_mode is not None:
+        if (action != "read" or not selected or via != getattr(module, "CAPTION_COPY_VIA", None)
+                or copy_mode not in ("plain", "timed")):
+            raise ValueError("此路径不支持复制字幕")
+        if sys.platform != "darwin" or not os.path.isfile("/usr/bin/pbcopy"):
+            raise ValueError("复制字幕需要 macOS 的 pbcopy")
     if selected and via in getattr(module, "REQUIRES_MEDIA_BLOCK", ()) and not media_blocked:
         return normalize(source, action, params, via, {"error": "POLICY_DENIED"})
     reader = getattr(module, "OPTIONAL_READERS", {}).get(via)
     if selected and reader:
         try:
             data = reader.fetch(selected["open"])
-            return normalize(source, action, params, via, data)
+            result = normalize(source, action, params, via, data)
         except (ValueError, TypeError, KeyError, IndexError, OverflowError):
             return normalize(source, action, params, via, {"error": "TOOL_ERROR"})
+        if copy_mode and result["items"]:
+            count = _copy_captions(data, copy_mode)
+            return {"copied": count, "format": copy_mode, "target": selected["open"],
+                    "lang": result["items"][0].get("lang"), "track": result["items"][0]["track"]}
+        return result
     argv = (selected or {}).get("argv")
     if not argv or via not in EXECUTABLES or argv[0] != via:
         raise ValueError("此路径需要由宿主读取或不可用")
@@ -324,6 +352,9 @@ def source_main(source, argv):
             op.add_argument("--exit-code", type=int, default=0)
         if cmd == "run":
             op.add_argument("--allow-metered", action="store_true", help="已确认可使用知乎额度")
+            if getattr(adapter(source), "CAPTION_COPY_VIA", None):
+                op.add_argument("--copy", choices=("plain", "timed"), nargs="?", const="plain",
+                                help="macOS 复制整条字幕到剪贴板，plain 为纯文本，timed 带起止时间")
             if getattr(adapter(source), "REQUIRES_MEDIA_BLOCK", ()):
                 op.add_argument("--media-blocked", action="store_true",
                                 help="宿主已阻止音视频网络请求。此参数仅声明现状，不会配置浏览器")
@@ -353,8 +384,10 @@ def source_main(source, argv):
                             observed_at=a.observed_at, exit_code=a.exit_code)
         else:
             out = execute(source, a.action, params, a.via, allow_metered=a.allow_metered,
-                          media_blocked=getattr(a, "media_blocked", False))
+                          media_blocked=getattr(a, "media_blocked", False), copy_mode=getattr(a, "copy", None))
         print(json.dumps(out, ensure_ascii=False, allow_nan=False))
+        if getattr(a, "copy", None) and not out.get("copied"):
+            return 1
     except ValueError as exc:
         cli.error(str(exc))
     except (TypeError, KeyError, IndexError, OverflowError):

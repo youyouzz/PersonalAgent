@@ -19,6 +19,7 @@ ACTIONS = video.ACTIONS
 SCOPE = video.SCOPE
 REQUIRES_MEDIA_BLOCK = ("opencli",)
 OPTIONAL_READERS = {"opencli-text": captions}
+CAPTION_COPY_VIA = "opencli-text"
 VIAS = {"search": ("host.websearch", "opencli"), "read": ("opencli", *OPTIONAL_READERS, "manual")}
 # Parsing also takes search results the user pasted.
 READERS = {"search": VIAS["search"] + ("manual",), "read": VIAS["read"]}

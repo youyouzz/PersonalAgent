@@ -197,6 +197,28 @@ class SearchParseTest(unittest.TestCase):
 
 
 class SubtitleParseTest(unittest.TestCase):
+    def test_pasted_ranges_keep_end_times_gaps_and_continuations(self):
+        text = ("[00:00.04 - 00:02.85] 第一句\r\n[00:02.85 - 00:04.88] 第二句\r\n"
+                "换行\r\n[00:24.20 - 00:25.31] 甲 --> 乙")
+        cues, skipped = video.subtitle_text(text)
+        self.assertFalse(skipped)
+        self.assertEqual(cues, [(0.04, 2.85, "第一句"), (2.85, 4.88, "第二句\n换行"), (24.2, 25.31, "甲 --> 乙")])
+        items, missing = bl.parse("read", {"target": BV},
+                                  {"url": BL, "subtitles": text, "track": "auto", "lang": "ai-zh"}, "manual")
+        self.assertEqual(missing, [])
+        self.assertEqual(segments(items), [("00:00", "00:05", "第一句 第二句 换行"),
+                                           ("00:24", "00:26", "甲 --> 乙")])
+        mixed = "0:01 开头\n[00:02.20 - 00:03.30] 一句\n0:30 结尾"
+        self.assertEqual(video.subtitle_text(mixed)[0], [(1, 2.2, "开头"), (2.2, 3.3, "一句"), (30, 30, "结尾")])
+        with self.assertRaises(ValueError):
+            video.subtitle_text("[01:30.00 - 01:29.00] 时间倒置")
+
+    def test_formatted_cues_round_trip_past_an_hour(self):
+        rows = [{"start": 3700.25, "end": 3702.14, "text": "长视频"}]
+        timed = video.caption_lines(rows, timed=True)
+        self.assertEqual(timed, ["[61:40.25 - 61:42.14] 长视频"])
+        self.assertEqual(video.subtitle_text(timed[0])[0], [(3700.25, 3702.14, "长视频")])
+
     def test_opencli_subtitles_merge_by_time_and_keep_the_track(self):
         rows = subtitle_rows([(0, 2, "大家好"), (2, 4, "今天对比三种轴体"), (4, 6, "今天对比三种轴体"),
                               (30.5, 32, "先看红轴")])
