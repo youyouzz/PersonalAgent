@@ -14,6 +14,7 @@ from core import market
 SOURCE = "taobao"
 ACTIONS = ("search", "detail", "sku", "reviews")
 OPTIONAL_OPENCLI = ("sku",)
+READ_WINDOWS = {("reviews", "opencli"): "first_page"}
 LIMITS = {"search": 40, "detail": None, "sku": None, "reviews": 20}
 PARTS = {
     "search": {"results": "list"},
@@ -39,6 +40,19 @@ FIELDS = {
     "reviews": {"excerpt": ("excerpt", 150), "date": "date", "variant": ("text", 80)},
 }
 REQUIRED = {"search": ("title",), "sku": ("sku_id",), "reviews": ("excerpt",)}
+# Static facts for core.describe. Limits, parts and fields above stay the only source of numbers.
+DESCRIBE = {
+    "target": "商品 ID，或 item.taobao.com、detail.tmall.com 等商品页链接。短链和推广链接先展开",
+    "example": {"search": {"query": "电热水壶"}, "detail": {"target": "600000000001"},
+                "sku": {"target": "600000000001"}, "reviews": {"target": "600000000001"}},
+    "limit": {"reviews": "最多保留的评价条数。OpenCLI 只读第一页"},
+    "about": {"search": "卡片价不是到手价", "detail": "price 是标价或起价，比价以 sku 为准",
+              "reviews": "空列表只表示没读到，不代表没有评价或差评"},
+    "gaps": {"detail": {"opencli": ("spec_table",)},
+             "reviews": {"opencli": ("negative_reviews", "followups")}},
+    "notes": {"reviews": {"opencli": "只取第一页，不能筛差评或追评",
+                          "host.browser": "实际打开差评、追评筛选后才能声明这两部分"}},
+}
 _PAGES = {"item.taobao.com": "/item.htm", "detail.tmall.com": "/item.htm",
           "detail.m.tmall.com": "/item.htm", "h5.m.taobao.com": "/awp/core/detail.htm"}
 _TMALL = ("detail.tmall.com", "detail.m.tmall.com")

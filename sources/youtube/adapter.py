@@ -20,6 +20,14 @@ OPTIONAL_READERS = {CAPTION_READER: captions}
 VIAS = {"search": ("host.websearch",), "read": ("manual", *OPTIONAL_READERS)}
 # Parsing also takes search results the user pasted.
 READERS = {"search": VIAS["search"] + ("manual",), "read": VIAS["read"]}
+# Static facts for core.describe. The optional reader needs network access and its pinned package.
+DESCRIBE = {
+    "target": "11 位视频 ID，或 watch、youtu.be、shorts、live、embed 链接",
+    "example": {"search": {"query": "keyboard switch comparison"}, "read": {"target": "TestVideo01"}},
+    "paths": {CAPTION_READER: {"login": "may_wall", "account": "none",
+                               "note": "可选依赖，不启动浏览器。遇到同意页、登录或播放器令牌要求就停止"}},
+    "about": {"search": "只看结果列表，不打开 YouTube 页面"},
+}
 TITLE_SUFFIXES = (" - YouTube",)
 _ID = re.compile(r"[A-Za-z0-9_-]{11}")
 _SHORT = re.compile(r"/([A-Za-z0-9_-]{11})/?")

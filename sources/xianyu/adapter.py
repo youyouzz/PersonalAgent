@@ -28,6 +28,16 @@ FIELDS = {
                "location": ("text", 30), "status": ("text", 20), "shipping": ("text", 40),
                "excerpt": ("excerpt", 140), "specs": "specs"},
 }
+# Static facts for core.describe. Limits, parts and fields above stay the only source of numbers.
+DESCRIBE = {
+    "target": "闲鱼商品 ID，或 www.goofish.com/item?id=… 链接。分享短链先展开",
+    "example": {"search": {"query": "iPad Air 5", "city": "深圳"}, "detail": {"target": "800000000001"}},
+    "params": {"search": {"city": {"required": False, "type": "string",
+                                   "means": "2 到 12 个汉字的城市名。OpenCLI 交服务端筛选，浏览器须手动选定地区"}}},
+    "paths": {"opencli": {"login": "may_wall", "account": "browser"}},
+    "about": {"search": "price 是挂牌价，不是成交价", "detail": "price 是挂牌价，不含运费"},
+    "gaps": {"detail": {"opencli": ("shipping",)}},
+}
 _HOSTS = ("www.goofish.com", "goofish.com")
 _SHORT = ("m.tb.cn", "tb.cn")
 _RULES = ("只读：不要点“我想要”、聊一聊、购买、收藏或关注，不看私信、个人主页，不代为登录；"

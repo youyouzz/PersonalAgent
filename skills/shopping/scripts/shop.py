@@ -15,7 +15,7 @@ from evidence import prepare
 from history import ACTIONS, feedback, task_store, track, view
 
 
-def plan(query, city, limit, have, *, include_xianyu=False, include_1688=False, overseas=False):
+def plan(query, city, limit, have, *, include_xianyu=False, include_1688=False, overseas=False, local=False):
     if not 1 <= limit <= 10:
         raise ValueError("首轮每个平台限 1 到 10 项")
     query = market.check_query(query)
@@ -32,13 +32,13 @@ def plan(query, city, limit, have, *, include_xianyu=False, include_1688=False, 
         if city and name == "xianyu":
             params["city"] = city
         try:
-            reads[name] = platforms.plan(name, "search", params, have)
+            reads[name] = platforms.plan(name, "search", params, have, local=local)
         except ValueError as exc:
             reads[name] = {"source": name, "action": "search", "steps": [],
                            "unavailable": "BAD_INPUT", "reason": str(exc)}
     try:
         xhs = xhs_tools.route("search", [v for v in have if v in xhs_tools.VIAS],
-                              query=query, limit=limit, sort="comprehensive")
+                              query=query, limit=limit, sort="comprehensive", local=local)
     except ValueError as exc:
         xhs = {"action": "search", "steps": [], "unavailable": "BAD_INPUT", "reason": str(exc)}
     return {"schema": "shopping-plan/1", "executed": False,
@@ -59,6 +59,7 @@ def main():
     search.add_argument("--overseas", action="store_true", help="将 Reddit 和 X 列为使用反馈来源，不参与报价")
     search.add_argument("--limit", type=int, default=5)
     search.add_argument("--have", action="append", default=[], help="可用且获准的读取路径，可重复")
+    search.add_argument("--local", action="store_true", help="排除本机确定缺少的工具和子命令")
     commands.add_parser("prepare", help="由回执数组生成 shopping-batch/1 草稿")
     commands.add_parser("compare", help="比较标准输入的 shopping-batch/1 或回执数组")
     for name, help_text in (("track", "只保存核实过的报价"), ("view", "离线回顾"),
@@ -78,7 +79,7 @@ def main():
     try:
         if args.command == "plan":
             out = plan(args.query, args.city, args.limit, args.have, include_xianyu=args.include_xianyu,
-                       include_1688=args.include_1688, overseas=args.overseas)
+                       include_1688=args.include_1688, overseas=args.overseas, local=args.local)
         elif args.command in ("view", "feedback", "forget"):
             store = task_store(args.task, args.profile)
             if args.command == "view":

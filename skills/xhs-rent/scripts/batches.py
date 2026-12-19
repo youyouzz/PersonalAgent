@@ -55,6 +55,8 @@ def parse_batch(data):
         coverage.append({"action": result["action"], "via": result["via"], "status": result["status"],
                          "missing": result["missing"], "code": code, "attempts": result["attempts"],
                          "target": target.split(":")[-1] if target else None, "refs": sorted(ids)})
+        if "coverage" in result and len(ids) == len(result["items"]):
+            coverage[-1]["range"] = result["coverage"]
     if facts:
         raise ValueError("事实引用的来源条目不存在")
     return rows, coverage

@@ -17,7 +17,8 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from urllib.parse import parse_qsl, urlsplit
 
-DEFAULT_LIMIT = 10
+from core.coverage import DEFAULT_LIMIT
+
 MAX_QUERY = 60
 MAX_ITEMS = 60
 VIAS = ("opencli", "host.browser", "manual")

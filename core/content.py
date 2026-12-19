@@ -4,6 +4,7 @@ import html
 import re
 
 MAX_TITLE, MAX_SUMMARY, MAX_EXCERPT, MAX_EXCERPTS = 80, 120, 140, 10
+QUERY_LENGTH = (2, 100)
 _ROW_FIELDS = ("url", "title", "excerpt", "date")
 _READ_FIELDS = ("url", "title", "date", "excerpts", "truncated")
 _CONTROL = re.compile("[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060-\u2064\ufeff]")
@@ -53,7 +54,7 @@ def add_missing(missing, name):
         missing.append(name)
 
 
-def query(value, minimum, maximum):
+def query(value, minimum=QUERY_LENGTH[0], maximum=QUERY_LENGTH[1]):
     if not isinstance(value, str) or value != value.strip() or not minimum <= len(value) <= maximum:
         raise ValueError(f"query 须为 {minimum} 到 {maximum} 字、首尾无空白的字符串")
     if value.startswith("-") or _CONTROL.search(value):

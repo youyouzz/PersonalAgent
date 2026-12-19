@@ -9,7 +9,8 @@ import re
 from urllib.parse import quote, urlsplit
 
 from core.routing import select_paths
-from sources.xiaohongshu.xhs_source import (BLOCK, FALLBACK, FINAL, GROUP, MAX_ITEMS, PARTS, SORTS, VIAS,
+from sources.xiaohongshu.xhs_source import (BLOCK, DEFAULT_LIMIT, FALLBACK, FINAL, GROUP, MAX_COMMENT_LIMIT,
+                        MAX_ITEMS, PARTS, SORTS, VIAS,
                         _action, _code, _DAY, _excerpt, _fields, _query, _string_list,
                         _TOKEN, note_id, note_key, page_date, parse_time, redact,
                         sensitive_reason, signed_url)
@@ -98,8 +99,28 @@ def _calls(via, parts, action, query, sort, limit, url, comment_limit):
     return calls
 
 
+def check_parts(action, via, parts):
+    """Check each required subcommand without passing a URL, token or search text to diagnostics."""
+    from core.platforms import local_check
+
+    if via not in ("opencli", "agent-reach"):
+        return [dict(local_check("xiaohongshu", action, via), parts=parts)]
+    if via == "agent-reach":
+        wrapper = local_check("xiaohongshu", action, via, argv=[via])
+        if wrapper["local"] is False:
+            return [dict(wrapper, parts=parts)]
+    checks = []
+    for part in parts:
+        call, = _calls("opencli", [part], action, "", "latest", 1, "", 1)
+        check = local_check("xiaohongshu", action, "opencli", argv=call["argv"])
+        if via == "agent-reach" and check["local"] is not False:
+            check.update(local=None, reason=wrapper["reason"] + "。" + check["reason"])
+        checks.append(dict(check, via=via, parts=[part]))
+    return checks
+
+
 def route(action, have, *, need=None, only=None, tried=(), query=None, sort="latest",
-          limit=20, url=None, comment_limit=20):
+          limit=DEFAULT_LIMIT, url=None, comment_limit=DEFAULT_LIMIT, local=False):
     """Choose a permitted path for each needed part and print the read-only calls.
 
     `have` lists the paths the host can use now, `tried` holds (via, code) failures already
@@ -124,8 +145,8 @@ def route(action, have, *, need=None, only=None, tried=(), query=None, sort="lat
             raise ValueError(f"limit 须为 1 到 {MAX_ITEMS['search']}")
         signed, inputs = None, {"query": query, "sort": sort, "limit": limit}
     else:
-        if type(comment_limit) is not int or not 1 <= comment_limit <= 50:
-            raise ValueError("comment_limit 须为 1 到 50")
+        if type(comment_limit) is not int or not 1 <= comment_limit <= MAX_COMMENT_LIMIT:
+            raise ValueError(f"comment_limit 须为 1 到 {MAX_COMMENT_LIMIT}")
         signed, inputs = signed_url(url), {"key": note_key(url)}
     retryable = [code for _, code in failures if code in FALLBACK]
     stop = next(((c, "block") for _, c in failures if c in BLOCK), None) or \
@@ -137,12 +158,24 @@ def route(action, have, *, need=None, only=None, tried=(), query=None, sort="lat
     if stop:
         return {"action": action, "input": inputs, "stop": {"code": stop[0],
                 "reason": STOP_REASON[stop[1]]}, "steps": [], "unavailable": need,
-                "replacements_left": 0}
+                "replacements_left": 0, **({"access_checked": False, "preflight": []} if local else {})}
     usable = have
     if action == "read" and not signed:
         usable = [v for v in have if v not in STRUCTURED]
     left = 0 if only else 1 - len(retryable)
-    paths, unavailable = select_paths(need, usable, PREFERENCE, GROUP, only=only,
+    preference = PREFERENCE
+    checks = []
+    if local:
+        preference = {part: list(PREFERENCE[part]) for part in need}
+        for via in usable:
+            parts = [part for part in need if via in preference[part]]
+            if parts and only in (None, via):
+                checks.extend(check_parts(action, via, parts))
+        for check in checks:
+            if check["local"] is False:
+                for part in check["parts"]:
+                    preference[part].remove(check["via"])
+    paths, unavailable = select_paths(need, usable, preference, GROUP, only=only,
                                       failed=[v for v, _ in failures], allow_fallback=bool(left))
     steps = []
     for via, parts, backup in sorted(paths, key=lambda p: -1 if p[0] in STRUCTURED else VIAS.index(p[0])):
@@ -152,6 +185,8 @@ def route(action, have, *, need=None, only=None, tried=(), query=None, sort="lat
             via, parts, action, query, sort, limit, target, comment_limit), "fallback": backup})
     result = {"action": action, "input": inputs, "stop": None, "steps": steps,
               "unavailable": unavailable, "replacements_left": left}
+    if local:
+        result.update(access_checked=False, preflight=checks)
     if action == "read" and not signed and set(have) & set(STRUCTURED):
         result["hint"] = "命令行和 MCP 读帖需要搜索结果给出的带 xsec_token 的完整链接"
     return result
@@ -311,7 +346,7 @@ def _quoted(excerpts, texts):
 
 
 def opencli_attempt(command, stdout, exit_code, *, observed_at, excerpts=(), author_id=None,
-                    limit=20):
+                    limit=DEFAULT_LIMIT):
     """Convert one OpenCLI xiaohongshu run into a material attempt for `normalize`.
 
     Search titles are masked and clipped automatically. Note and comment excerpts are chosen
@@ -385,8 +420,8 @@ def opencli_attempt(command, stdout, exit_code, *, observed_at, excerpts=(), aut
     # invocation only. Neither identifier nor nickname belongs in a receipt.
     if not isinstance(author_id, str) or not re.fullmatch("[0-9a-f]{24}", author_id):
         raise ValueError("核实作者回复需要本轮对应笔记的作者 ID，不能只凭昵称")
-    if type(limit) is not int or not 1 <= limit <= 50:
-        raise ValueError("评论上限须为 1 到 50")
+    if type(limit) is not int or not 1 <= limit <= MAX_COMMENT_LIMIT:
+        raise ValueError(f"评论上限须为 1 到 {MAX_COMMENT_LIMIT}")
     if not payload:
         # The adapter prints [] for a note without comments, an unreadable total and
         # image-only threads alike, so an empty list is tool silence, not zero replies.

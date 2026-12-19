@@ -13,6 +13,7 @@ def prepare(results):
     for r in checked_results(results, validators):
         src = r["source"]
         coverage.append({k: r[k] for k in ("source", "action", "status", "via", "missing", "error")})
+        coverage[-1].update(r.get("coverage", {}))
         if r["action"] != "search":
             coverage[-1]["target"] = r["input"].get("target") or r["input"].get("key")
         for item in r["items"]:

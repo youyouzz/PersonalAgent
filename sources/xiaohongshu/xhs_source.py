@@ -23,6 +23,7 @@ MAX_EXCERPT = 140
 MAX_QUERY = 60
 MAX_ATTEMPTS = 4
 MAX_ITEMS = {"search": 50, "read": 20}
+DEFAULT_LIMIT, MAX_COMMENT_LIMIT = 20, 50
 MAX_INPUT = 1_000_000
 
 ACTIONS = ("search", "read")
@@ -47,7 +48,11 @@ NOT_RUN = frozenset(("NO_ROUTE", "SKIPPED", "SOURCE_STOPPED", "POLICY_DENIED"))
 CODES = BLOCK | FALLBACK | FINAL | NOT_RUN
 
 TOP_KEYS = ("schema", "source", "action", "input", "via", "status", "attempts", "items",
-            "missing", "error")
+            "missing", "error", "coverage")
+OPTIONAL_KEYS = ("input", "coverage")
+# A read receipt counts excerpts, never a whole note or thread, so its window stays unknown.
+# A search may stop at the requested limit, or the host may state that it cut the list short.
+STOP_REASONS = {"search": ("unknown", "user_limit", "host_cutoff"), "read": ("unknown",)}
 ITEM_KEYS = ("key", "observed_at", "source_time", "scope", "excerpt")
 SENSITIVE_KEY = re.compile(
     r"(?i)author|nick|user|uid|profile|avatar|url|link|href|token|cookie|session|phone|mobile|"
@@ -373,9 +378,11 @@ def validate_result(data, *, now=None):
     Valid key, scope, source_time, observed_at and excerpt values come back unchanged.
     Raises ValueError for unknown or sensitive fields, write actions, timestamps without a
     zone, impossible retry chains and statuses that contradict items, missing or error.
+    `coverage` is optional so older receipts still pass. When present it must agree with
+    the checked receipt and may not claim more than Xiaohongshu material can show.
     """
     now = _now(now)
-    _fields(data, TOP_KEYS, [k for k in TOP_KEYS if k != "input"], "回执")
+    _fields(data, TOP_KEYS, [k for k in TOP_KEYS if k not in OPTIONAL_KEYS], "回执")
     if data["schema"] != SCHEMA or data["source"] != SOURCE:
         raise ValueError(f"只接受 {SCHEMA} 的 {SOURCE} 回执")
     action = _action(data["action"])
@@ -427,21 +434,52 @@ def validate_result(data, *, now=None):
             raise ValueError(f"status {status} 与摘录、缺项或错误不符")
     if any(a["result"] == "empty" for a in attempts) and status != "empty":
         raise ValueError("确认零结果的尝试只能出现在 empty 回执中")
-    return {"schema": SCHEMA, "source": SOURCE, "action": action, "input": inputs,
-            "via": via, "status": status, "attempts": attempts, "items": items,
-            "missing": [p for p in PARTS[action] if p in missing], "error": error}
+    result = {"schema": SCHEMA, "source": SOURCE, "action": action, "input": inputs,
+              "via": via, "status": status, "attempts": attempts, "items": items,
+              "missing": [p for p in PARTS[action] if p in missing], "error": error}
+    if "coverage" in data:
+        result["coverage"] = _coverage(result, data["coverage"])
+    return result
+
+
+def _coverage(result, raw):
+    """Check an optional coverage object against the canonical receipt it describes."""
+    from core.coverage import validate_coverage
+    validate_coverage(dict(result, coverage=raw))
+    reason = raw["stop_reason"]
+    if result["status"] in ("ok", "partial"):
+        if reason not in STOP_REASONS[result["action"]]:
+            raise ValueError(f"小红书 {result['action']} 的读取停止原因不能是 {reason}，"
+                             "摘录和页面自称到底都不能证明读完")
+    return {k: raw[k] for k in ("returned", "stop_reason", "limit") if k in raw}
+
+
+def _stop(result):
+    """Pick stop_reason and limit from checked fields only. Upstream end markers are ignored."""
+    limit = result["input"].get("limit") if result["action"] == "search" else None
+    if limit is not None and len(result["items"]) > limit:
+        limit = None
+    reason = None
+    if result["status"] in ("ok", "partial") and limit is not None and \
+            result["error"] is None and len(result["items"]) == limit:
+        reason = "user_limit"
+    return reason, limit
 
 
 def normalize(material, *, now=None):
     """Build a validated receipt from host material: attempts with the parts and excerpts read.
 
-    Links are used only to derive note keys and are dropped. Status, via, missing and error
-    are derived, so the host cannot report a block as zero results.
+    Links are used only to derive note keys and are dropped. Status, via, missing, error
+    and coverage are derived, so the host cannot report a block as zero results or a short
+    list as finished. A search that holds exactly its requested limit stops at `user_limit`.
+    A host may report a truncated search. Every read keeps `unknown`.
     """
     now = _now(now)
     _fields(material, ("action", "url", "key", "query", "sort", "limit", "observed_at", "need",
-                       "attempts", "error"), ("action", "attempts"), "材料")
+                       "attempts", "error", "truncated"), ("action", "attempts"), "材料")
     action = _action(material["action"])
+    if "truncated" in material and (action != "search" or type(material["truncated"]) is not bool):
+        raise ValueError("truncated 仅用于搜索，须为布尔值")
     seen = material.get("observed_at") or now.replace(microsecond=0).isoformat()
     parse_time(seen)
     if action == "read":
@@ -501,6 +539,8 @@ def normalize(material, *, now=None):
         attempts.append(attempt)
     if action == "read" and "body" in covered and not any(i["scope"] == "body" for i in items):
         raise ValueError("读到正文须至少摘录一条 body")
+    if material.get("truncated"):
+        covered.discard("results")
     missing = [p for p in PARTS[action] if p in need and p not in covered]
     if attempts:
         if "error" in material:
@@ -527,10 +567,18 @@ def normalize(material, *, now=None):
                 (attempt["via"],):
             if name not in via:
                 via.append(name)
-    return validate_result({
+    result = validate_result({
         "schema": SCHEMA, "source": SOURCE, "action": action, "input": inputs, "via": via,
         "status": status, "attempts": attempts, "items": items, "missing": missing,
         "error": error}, now=now)
+    from core.coverage import make_coverage
+    reason, limit = _stop(result)
+    if material.get("truncated"):
+        if not items or error:
+            raise ValueError("只有读到搜索结果后才能标为宿主截断")
+        reason = "host_cutoff"
+    result["coverage"] = _coverage(result, make_coverage(result, reason=reason, limit=limit))
+    return result
 
 
 # ── command line ──────────────────────────────────────────────────────────────
@@ -578,8 +626,11 @@ def main(argv=None):
     ident.add_argument("url")
     commands.add_parser("validate", help="严格校验标准输入中的 source-result/1 回执")
     commands.add_parser("normalize", help="把宿主材料整理为校验过的回执")
+    info = commands.add_parser("describe", help="查看参数、各路径可读部分和本机依赖")
+    info.add_argument("--action", required=True, choices=ACTIONS)
     plan = commands.add_parser("route", help="按能力和已失败的路径给出只读调用")
     plan.add_argument("--action", required=True, choices=ACTIONS)
+    plan.add_argument("--local", action="store_true", help="按读取部分排除本机确定缺少的工具和子命令")
     plan.add_argument("--have", required=True, type=_list,
                       help="当前可用路径，逗号分隔：" + ",".join(VIAS))
     plan.add_argument("--need", type=_list, help="需要读的部分，默认全部")
@@ -588,9 +639,9 @@ def main(argv=None):
                       help="本动作已失败的 路径:错误码，可重复")
     plan.add_argument("--query")
     plan.add_argument("--sort", default="latest", choices=SORTS)
-    plan.add_argument("--limit", type=int, default=20)
+    plan.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
     plan.add_argument("--url", help="笔记链接，带 xsec_token 时才可用结构化工具")
-    plan.add_argument("--comment-limit", type=int, default=20)
+    plan.add_argument("--comment-limit", type=int, default=DEFAULT_LIMIT)
     commands.add_parser("check-call", help="检查一次工具调用是否在只读名单内")
     commands.add_parser("allowlist", help="列出各路径允许的只读操作")
     convert = commands.add_parser("opencli-attempt",
@@ -601,7 +652,7 @@ def main(argv=None):
     convert.add_argument("--excerpt", action="append", default=[],
                          help="note/comments 中与任务相关的原句，可重复")
     convert.add_argument("--author-id", help="仅本轮比对评论的作者 ID，不进入回执")
-    convert.add_argument("--limit", type=int, default=20, help="comments 调用时的 --limit")
+    convert.add_argument("--limit", type=int, default=DEFAULT_LIMIT, help="comments 调用时的 --limit")
     args = parser.parse_args(argv)
     try:
         if args.command == "id":
@@ -611,6 +662,9 @@ def main(argv=None):
             result = validate_result(_stdin())
         elif args.command == "normalize":
             result = normalize(_stdin())
+        elif args.command == "describe":
+            from core.platforms import describe_action
+            result = describe_action(SOURCE, args.action)
         else:
             from sources.xiaohongshu import xhs_tools as tools
             if args.command == "route":
@@ -620,7 +674,7 @@ def main(argv=None):
                 result = tools.route(
                     args.action, args.have, need=args.need, only=args.only, tried=args.tried,
                     query=args.query, sort=args.sort, limit=args.limit, url=args.url,
-                    comment_limit=args.comment_limit)
+                    comment_limit=args.comment_limit, local=args.local)
             elif args.command == "check-call":
                 result = {"allowed": tools.check_call(_stdin())}
             elif args.command == "allowlist":

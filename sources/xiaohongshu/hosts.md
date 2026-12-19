@@ -20,9 +20,12 @@
 ## 2. 按动作选路径
 
 ```bash
-python3 -B xhs_source.py route --action search --have opencli,host.browser --query '大冲新城花园 房东直租'
-python3 -B xhs_source.py route --action read --have mcp,host.browser --url '<搜索结果给出的笔记链接>'
+python3 -B xhs_source.py describe --action read
+python3 -B xhs_source.py route --local --action search --have opencli,host.browser --query '大冲新城花园 房东直租'
+python3 -B xhs_source.py route --local --action read --have mcp,host.browser --url '<搜索结果给出的笔记链接>'
 ```
+
+`route --local` 会分别核对 OpenCLI 的搜索、正文和评论命令。缺少评论命令仍可读正文。检查结果在 `preflight` 中，不验证登录、授权或签名有效性。
 
 `route` 为每个需要读的部分选一条路径。读帖分四部分：`body` 正文、`author_replies` 作者回复、`images` 图片中的文字、`share_link` 可重开的分享链接。搜索只有 `results`。
 
@@ -164,6 +167,8 @@ printf '%s' "$out" | python3 -B xhs_source.py opencli-attempt note --exit-code "
 out=$(opencli xiaohongshu comments "$URL" --limit 20 --with-replies true -f json); code=$?
 printf '%s' "$out" | python3 -B xhs_source.py opencli-attempt comments --exit-code "$code" --author-id "$AUTHOR_ID" --excerpt '原业主可以另签'
 ```
+
+`coverage.returned` 在搜索时数笔记卡片，读帖时数保留的摘录。搜索时宿主可在材料顶层写 `"truncated": true` 报告截断。少于上限不能推断到底，读到笔记摘录时的停止原因按未知处理，另看 `missing` 和 `error`。
 
 OpenCLI 评论只用来摘作者回复，不能证明读全。它的 JSON 只有评论行，没有评论总数、是否还有更多或滚动停滞的信号，上游最多在标准错误里警告。少于 `--limit` 条也可能是加载停滞，楼中楼只展开有限几轮，纯图片评论连同其下回复都会被跳过。因此转换结果固定为 `partial`，`parts` 为空，只保留与作者 ID 相符且能在原文找到的摘录，`author_replies` 留在缺项。没有评论、总数读不出和只有纯图片评论时都返回空列表，记为 `NO_CONTENT`。
 

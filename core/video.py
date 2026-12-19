@@ -13,11 +13,12 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 
 from core import content
+from core.coverage import DEFAULT_LIMIT
 
 ACTIONS = ("search", "read")
 SCOPE = {"search": "summary", "read": "body"}
 PARAMS = {"search": ("query", "limit"), "read": ("target",)}
-DEFAULT_LIMIT, MAX_LIMIT = 10, 20
+MAX_LIMIT = 20
 # uploaded: subtitles the creator or platform staff provided. auto: platform speech recognition.
 # translated: a translation track. unknown: nobody said where the text came from.
 TRACKS = ("uploaded", "auto", "translated", "unknown")
@@ -89,7 +90,7 @@ def check(action, params, resolve):
         return {"target": resolve(params["target"])}
     if "query" not in params:
         raise ValueError("search 需要 query")
-    query = content.query(params["query"], 2, 100)
+    query = content.query(params["query"])
     if re.search(r"(?i)\bsite:", query):
         raise ValueError("query 不要带 site:，搜索范围由来源决定")
     limit = params.get("limit", DEFAULT_LIMIT)
@@ -549,6 +550,7 @@ def digest_input(receipt):
         length += len(line) + 1
     blocks.append({"number": len(blocks) + 1, "text": "\n".join(lines)})
     return {"schema": "video-digest-input/1", "source": receipt["source"], "url": first["url"],
+            **({"coverage": receipt["coverage"]} if "coverage" in receipt else {}),
             "observed_at": receipt["observed_at"], "via": receipt["via"], "status": receipt["status"],
             "missing": receipt["missing"], "track": first["track"], "lang": first.get("lang"),
             "gap_count": gaps, "segment_count": len(items), "block_count": len(blocks), "blocks": blocks}

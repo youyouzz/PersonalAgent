@@ -45,17 +45,19 @@ python3 -B agent.py skill travel
 python3 -B agent.py skill video-digest
 python3 -B agent.py skill library-maintenance --help
 
-# 单独使用平台源，为指定能力生成搜索步骤
-python3 -B agent.py source xiaohongshu route --action search --have host.browser --query "深圳 二手沙发"
+# 查询接口要求，再按本机具备且获准的能力生成步骤
+python3 -B agent.py source taobao describe --action reviews
+python3 -B agent.py source taobao route --local --action sku --target 900000000001 --have opencli,host.browser
+python3 -B agent.py source xiaohongshu route --local --action search --have host.browser --query "深圳 二手沙发"
 
 # 生成购物检索步骤，回放五个虚构报价
-python3 -B agent.py skill shopping plan --query '示例 A 四件套' --have host.browser
-python3 -B agent.py skill shopping plan --query '示例 A 四件套' --include-1688 --overseas --have opencli
+python3 -B agent.py skill shopping plan --local --query '示例 A 四件套' --have host.browser
+python3 -B agent.py skill shopping plan --local --query '示例 A 四件套' --include-1688 --overseas --have opencli
 python3 -B agent.py skill shopping compare < tests/fixtures/shopping.json
 
 # 查看外部 CLI 是否在 PATH，生成淘宝详情读取命令
 python3 -B agent.py source taobao doctor
-python3 -B agent.py source taobao route --action detail --target 900000000001 --have opencli
+python3 -B agent.py source taobao route --local --action detail --target 900000000001 --have opencli
 
 # 使用租房技能生成检索计划，并回放一批虚构材料
 python3 -B agent.py skill xhs-rent plan --brief --community 大冲新城花园 --alias 大涌新城花园
@@ -90,12 +92,32 @@ rg -l -F -g '*.md' -- '人体工学椅' "$library/购物"
 
 ### 实际读取平台
 
-- `plan` 和 `route` 只列出步骤。用 `--have` 逐个声明宿主已获准的能力。`doctor` 只检查本地命令和配置，不检查账号或登录状态。
+- 用 `source <平台> describe --action <动作>` 查参数和示例。`paths` 按路径列出执行者、登录要求、额度消耗、可读部分和局限。`local` 的 `true` 表示本机依赖检查通过，`false` 表示确定缺少依赖，`null` 表示无法判断。登录、权限和剩余额度仍需宿主确认。
+- 生成本机步骤时给 `route` 或购物 `plan` 加 `--local`。它只从 `--have` 声明的已授权路径中排除确定不可用的选项，原因见 `preflight`。例如缺少淘宝 SKU 命令时，声明了浏览器才会保留浏览器。为其他机器生成计划时可省略 `--local`。`describe`、`doctor` 和计划命令都不会访问平台。
 - 电商来源和知乎支持用 `run --via opencli` 或 `run --via zhihu-cli` 显式执行相应只读动作。知乎 CLI 会识别 macOS 和 Linux 上的官方安装目录，可用 `PERSONAL_AGENT_ZHIHU_CLI` 指定其他绝对路径。调用可能消耗额度，另需 `--allow-metered`。浏览器和 MCP 由宿主操作。小红书沿用[自己的接入流程](sources/xiaohongshu/hosts.md)。
 - 视频标题优先用宿主 WebSearch。获准使用已连接的浏览器会话后，[B 站](sources/bilibili/hosts.md) 可用 `--via opencli-text` 直接读官方元数据和已有字幕，跳过首页和播放页。原有 `--via opencli` 会打开首页，只有宿主已阻止媒体请求时才可声明 `--media-blocked`。YouTube 用可选的独立文本读取器。两者都支持直接整理给定字幕。
 - 视频总结在 `run` 或 `normalize` 的 `--action read` 后加 `--for-digest`，把所选字幕轨的全部可用文本按编号交给当前助手。命令只准备材料，助手读完后跨段合并观点，默认不输出时间线。两边的文本读取器都可在明确要求时用 `--copy` 或 `--copy timed` 写入 macOS 剪贴板。
 - 现成工具输出交给平台的 `normalize`，按顺序把回执数组交给购物技能的 `prepare`。宿主对照证据核实具体规格、价格条件和评论归属，再运行 `compare`。仅用户给材料时可以直接整理成商品事实，不需要安装外部 CLI。
 - 登录、验证、额度、限流或平台限制会阻止继续访问该来源。空返回、读取不完整、明确没有匹配分别报告。离线回放验证接口和判断规则，不能保证线上页面或账号可用。
+
+### 判断读到了多少
+
+新回执在 `source-result/1` 中增加 `coverage`。`returned` 只数整理后保留的条目，读帖时数摘录，视频数字幕段。`limit` 仅在上限和条目单位一致时给出。`missing` 仍说明哪些部分没核实。旧回执缺少 `coverage` 时，读取范围未知。
+
+例如淘宝 OpenCLI 返回 3 条评价、请求上限为 20 时，会得到以下范围信息。结合 `missing` 中的 `negative_reviews` 和 `followups`，可以报告“只读了第一页的 3 条评价，未单独核查差评和追评”。
+
+```json
+{"returned": 3, "limit": 20, "window": "first_page", "stop_reason": "tool_limit"}
+```
+
+| `stop_reason` | 可以得出的结论 |
+|---|---|
+| `user_limit` | 已达到本次请求的条数上限，是否还有更多未知 |
+| `tool_limit` | 工具限制了范围，如淘宝评价第一页或拼多多搜索首屏 |
+| `host_cutoff` | 宿主明确报告了截断 |
+| `end_of_list` | 有明确的末页信号，目前仅用于知乎 CLI 回答列表。回答仍然是摘要 |
+| `unknown` | 没有足够信息解释停止原因 |
+| `empty`、`blocked`、`failed`、`not_attempted` | 分别表示确认空结果、受阻、失败、未执行。后三者都不能解释成零匹配 |
 
 ## 仓库结构
 
@@ -114,7 +136,7 @@ rg -l -F -g '*.md' -- '人体工学椅' "$library/购物"
 
 在仓库根目录用 `python3 -B agent.py skill <技能名> …` 查看指令型技能或运行技能脚本，用 `python3 -B agent.py source <平台名> …` 调用平台工具。技能说明中的相对路径以该技能目录为准。解析分享二维码可选装 Pillow 和 zxing-cpp。直接读取 YouTube 已有字幕可选用 [youtube-transcript-api 1.2.6](https://pypi.org/project/youtube-transcript-api/1.2.6/)，未安装时仍可整理给定字幕。
 
-新增平台时，在 `sources/<平台名>/` 实现只读动作和回执校验，使用公共平台入口的适配器在 [core/platforms.py](core/platforms.py) 的 `SOURCES` 登记，再在 [catalog.json](catalog.json) 声明入口、指南和支持的动作。
+新增平台时，在 `sources/<平台名>/` 实现只读动作和回执校验，在适配器的 `DESCRIBE` 中声明调用示例与路径限制。固定的首屏或第一页范围写在 `READ_WINDOWS` 中，供说明和回执共用。使用公共平台入口的适配器在 [core/platforms.py](core/platforms.py) 的 `SOURCES` 登记，再在 [catalog.json](catalog.json) 声明入口、指南和支持的动作。
 
 新增技能时，在 `skills/<技能名>/` 写 `SKILL.md`，登记所用来源。指令型技能的 `entry` 和 `guide` 都指向这一个文件。需要本地计算时才把 `entry` 指向 Python 脚本，并补充样例。脚本直接导入共用模块，不复制代码或创建链接。
 

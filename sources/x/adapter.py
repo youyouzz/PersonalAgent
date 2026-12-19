@@ -25,6 +25,22 @@ HOSTS = frozenset({"x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twi
                    "mobile.twitter.com"})
 THREAD_ROWS = "100"  # Upstream fetches up to five pages either way; its --limit only slices them.
 error_code = social.error_code
+# Static facts for core.describe, built from the constants that parsing enforces.
+DESCRIBE = {
+    "target": "x.com 或 twitter.com 的 /<账号>/status/<编号> 帖子链接。t.co 短链先展开，长文不支持",
+    "example": {"search": {"query": "kettle warranty"},
+                "read": {"target": "https://x.com/i/status/1866000000000000001"}},
+    "parts": {"search": ("results", "paging"), "read": social.READ_PARTS},
+    "limit": {"read": f"最多保留的回复摘录条数（作者回复优先）。另有正文前 {social.POST_EXCERPTS} 段，"
+                      f"宿主材料另可交 {social.MATERIAL_EXCERPTS} 条正文、转引或上文摘录，"
+                      f"每条摘录不超过 {social.MAX_EXCERPT} 字"},
+    "paths": {"opencli": {"login": "required", "account": "browser"},
+              "host.browser": {"note": "未登录访客常只看到单条帖子，看不到回复"}},
+    "about": {"search": "搜索摘要只是线索，不算读过原帖", "read": "只读公开帖，遇到受保护账号就停止"},
+    "gaps": {"read": {"opencli": ("comments",)}},
+    "notes": {"read": {"opencli": f"固定抓取 {THREAD_ROWS} 行，上游不说明回复是否读全"},
+              "search": {"opencli": "上游翻页失败时静默停止，结果偏少时报 paging 缺项"}},
+}
 
 _ID = re.compile(r"[1-9][0-9]{0,19}")
 _STATUS = re.compile(r"/(?:[A-Za-z0-9_]{1,15}/status(?:es)?|i/web/status)/([1-9][0-9]{0,19})"

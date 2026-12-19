@@ -5,6 +5,7 @@ from urllib.parse import quote
 from core import market
 
 ACTIONS = ("search", "detail", "reviews")
+READ_WINDOWS = {("search", "opencli"): "first_screen"}
 LIMITS = {"search": 20, "detail": None, "reviews": 20}
 SCOPE = {"search": "card", "detail": "detail", "reviews": "review"}
 PARTS = {
@@ -22,6 +23,16 @@ FIELDS = {
                "sku_id": "id", "price": "price", "mode": ("text", 10), "price_note": ("text", 40),
                "specs": "specs", "stock": "stock", "shipping": ("text", 40)},
     "reviews": {"variant": ("text", 80), "excerpt": ("excerpt", 150), "date": "date"},
+}
+# Static facts for core.describe. Limits, parts and fields above stay the only source of numbers.
+DESCRIBE = {
+    "target": "拼多多商品编号，或展开后的 mobile.yangkeduo.com/goods.html 链接",
+    "example": {"search": {"query": "四件套"}, "detail": {"target": "940000000001"},
+                "reviews": {"target": "940000000001"}},
+    "paths": {"opencli": {"login": "required", "account": "browser", "note": "只读 H5 首屏，不翻页"}},
+    "about": {"search": "price 是卡片展示价，group_price 是券前拼单价，都不是所选规格到手价",
+              "detail": "单买、拼单和券后条件分开核实",
+              "reviews": "空列表只表示没读到，不代表没有评价或差评"},
 }
 BASE = "https://mobile.yangkeduo.com/"
 INSTRUCTIONS = {

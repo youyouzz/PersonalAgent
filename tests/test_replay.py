@@ -146,6 +146,27 @@ class RentalReplayTest(unittest.TestCase):
                     dict(fact, date="2026-12-01")):
             self.call("rank", *TODAY, data=dict(batch, facts=[bad]), fails=True)
 
+    def test_search_range_survives_export_until_sample_changes(self):
+        material = {"action": "search", "query": "不保留搜索词", "limit": 2,
+                    "observed_at": "2026-12-18T10:00:00+08:00",
+                    "attempts": [{"via": "host.browser", "result": "ok", "parts": ["results"],
+                                  "items": [{"url": "/explore/" + key, "excerpt": "示例房源"}
+                                            for key in (NOTE, OTHER)]}]}
+        result = self.run_json(SOURCE / "xhs_source.py", "normalize", data=material)
+        ranked = self.call("rank", *TODAY, data=result)
+        self.assertEqual(ranked["覆盖"]["动作"][0]["range"]["stop_reason"], "user_limit")
+        self.save("a", result)
+        saved = self.call("export", *TASK)
+        self.assertNotIn(material["query"], json.dumps(saved, ensure_ascii=False))
+        self.call("import", "--task", "copy", data=saved)
+        self.assertEqual(saved, self.call("export", "--task", "copy"))
+        saved["events"][0]["coverage"][0]["range"]["returned"] = 1
+        self.call("import", "--task", "bad", data=saved, fails=True)
+        self.call("forget", *TASK, "--note", NOTE)
+        remaining = self.call("export", *TASK)
+        self.assertNotIn("range", remaining["events"][0]["coverage"][0])
+        self.call("import", "--task", "after", data=remaining)
+
     def test_price_evidence_cannot_prove_role_or_override_takeover(self):
         reply = {"url": BASE["url"], "scope": "author_reply", "date": "2026-12-17",
                  "evidence": "降到5400元", "rent": 5400}

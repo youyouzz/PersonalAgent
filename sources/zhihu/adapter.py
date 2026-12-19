@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from core import content
+from core.coverage import DEFAULT_LIMIT
 
 ACTIONS = ("search", "answers", "read")
 VIAS = {"search": ("zhihu-cli", "zhihu-mcp"),
@@ -23,9 +24,22 @@ PARAMS = {"search": ("query", "limit"), "answers": ("target", "limit"), "read": 
 ERROR_CODES = {"20001": "NEED_LOGIN", "30001": "QUOTA_EXCEEDED",
                "30002": "QUOTA_EXCEEDED", "30003": "QUOTA_EXCEEDED"}
 EXIT_CODES = {3: "NEED_LOGIN", 4: "QUOTA_EXCEEDED", 5: "TIMEOUT"}
-DEFAULT_LIMIT = 10
 MAX_LIMIT = {"search": 10, "answers": 50}
 READABLE = ("question", "answer", "article", "pin")
+# Static facts for core.describe. Quota names follow the official skill; a run must pass --allow-metered.
+DESCRIBE = {
+    "target": "知乎问题、回答、文章或想法链接。answers 只接受问题链接",
+    "example": {"search": {"query": "租房 避坑"},
+                "answers": {"target": "https://www.zhihu.com/question/100000001"},
+                "read": {"target": "https://www.zhihu.com/question/100000001/answer/200000001"}},
+    "parts": {"search": ("results",), "answers": ("answers", "paging")},
+    "paths": {"zhihu-cli": {"login": "required", "account": "credential",
+                            "quota": {"search": "zhihu_search", "answers": "question_discovery"}},
+              "zhihu-mcp": {"login": "required", "account": "credential", "quota": "zhihu_search"}},
+    "about": {"search": "结果只是摘要线索，不算读过原文",
+              "answers": "回答摘要是服务给的 Summary，不是全文",
+              "read": "只有原文页摘录的句子才算 body"},
+}
 CHINA = timezone(timedelta(hours=8))
 EARLIEST = date(2010, 1, 1)
 
@@ -124,7 +138,7 @@ def _params(action, params):
     if action == "search":
         if "query" not in params:
             raise ValueError("search 需要 query")
-        result = {"query": content.query(params["query"], 2, 100)}
+        result = {"query": content.query(params["query"])}
     else:
         if "target" not in params:
             raise ValueError(f"{action} 需要 target")
@@ -232,6 +246,22 @@ def _row_item(action, p, row, via):
         if value:
             item[name] = value
     return item
+
+
+PAGED_PATHS = {("answers", "zhihu-cli")}
+
+
+def stop_reason(action, via, data, result):
+    if (action, via) not in PAGED_PATHS:
+        return None
+    body = _cli_body(data)
+    paging = body.get("Paging")
+    if (isinstance(paging, dict) and paging.get("IsEnd") is True and not result["missing"]
+            and len(body["Items"]) == len(result["items"])):
+        return "end_of_list"
+    if "answers" in result["missing"]:
+        return "tool_limit"
+    return None
 
 
 def parse(action, params, data, via):

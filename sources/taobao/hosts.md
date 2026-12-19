@@ -4,7 +4,7 @@
 
 ## 1. 动作与路径
 
-先在仓库根目录运行 `python3 -B agent.py source taobao doctor`。其中 `opencli_sku` 为 `false` 表示当前命令清单没有可读的 sku 命令，`null` 表示未查到清单，不能据此认定可用。下表对应源码快照 `f0a9f7d`，已核对的 2.1.0 发布包没有 `taobao sku`。缺少该命令时，规格只用已获准的浏览器或用户材料核实。
+先在仓库根目录运行 `python3 -B agent.py source taobao describe --action sku`。其中 `paths.opencli.local` 为 `false` 表示本机缺少命令，`null` 表示无法确认。用 `doctor` 也能查看 `opencli_sku`。下表对应源码快照 `f0a9f7d`，已核对的 2.1.0 发布包没有 `taobao sku`。缺少该命令时，规格只用已获准的浏览器或用户材料核实。
 
 | 动作 | 参数 | OpenCLI | 浏览器 | 条目 `scope` |
 |---|---|---|---|---|
@@ -19,7 +19,7 @@
 - `detail`、`sku` 不用 `limit`，传了也不起作用。`city` 不适用。
 
 ```bash
-python3 -B agent.py source taobao route --action sku --target 'https://detail.tmall.com/item.htm?id=600000000001' --have opencli --have host.browser
+python3 -B agent.py source taobao route --action sku --target 'https://detail.tmall.com/item.htm?id=600000000001' --have opencli --have host.browser --local
 python3 -B agent.py source taobao normalize --action sku --target 600000000001 --via opencli < payload.json
 ```
 
@@ -38,7 +38,7 @@ python3 -B agent.py source taobao normalize --action sku --target 600000000001 -
 - **天猫页没有可核实的预估价时，上游不给价格。** 这时 `price` 为 `null`，`price_note` 为“天猫页面价格未核实”，`price` 列为缺项。`sku` 中对应规格的价格同样为 `null`。
 - **详情里的 `options` 只是可选规格名单，不是参数表。** OpenCLI 读详情时 `spec_table` 总是缺项，需要材质等参数时在浏览器读“参数信息”。
 - **同一链接的不同规格价格可能相差很大。** 比价以 `sku` 的 `sku_id` 和 `variant` 为准，不用详情的起价。
-- **OpenCLI 评价只取第一页**，最多 20 条，每条最多 150 字，不能单独筛差评或追评，故两项都标为缺失。请求出错时上游也返回空数组。空数组只表示没读到，绝不当作“没有评价”或“没有差评”。
+- **OpenCLI 评价只取第一页**，最多 20 条，每条最多 150 字，不能单独筛差评或追评，故两项都标为缺失。成功读到的样本会标记 `coverage.window=first_page`，报告时用 `returned` 标注实际条数。请求出错时上游也返回空数组。空数组只表示没读到，绝不当作“没有评价”或“没有差评”。
 
 ## 3. 上游行为提示
 

@@ -17,8 +17,8 @@ import re
 from datetime import date, datetime, timedelta, timezone
 
 from core import content
+from core.coverage import DEFAULT_LIMIT
 
-DEFAULT_LIMIT = 10
 MAX_TITLE, MAX_SUMMARY, MAX_EXCERPT = content.MAX_TITLE, content.MAX_SUMMARY, content.MAX_EXCERPT
 POST_EXCERPTS = 5           # leading paragraphs taken from a tool's full post text
 MATERIAL_EXCERPTS = 10      # post, quote and parent excerpts a host may hand back
@@ -64,7 +64,7 @@ def query(value, banned=()):
     `banned` holds regular expressions for operators that select people rather than topics,
     such as X's from: or Reddit's author:.
     """
-    value = content.query(value, 2, 100)
+    value = content.query(value)
     if any(p.search(value) for p in _MASKS):
         raise ValueError("query 含用户名提及或电话号码，不发往外部搜索")
     for pattern in banned:

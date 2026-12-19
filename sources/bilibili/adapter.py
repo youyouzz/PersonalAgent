@@ -27,6 +27,17 @@ READERS = {"search": VIAS["search"] + ("manual",), "read": VIAS["read"]}
 TRACKS = {"cc": "uploaded", "ai": "auto", "unknown": "unknown"}
 TITLE_SUFFIXES = ("_哔哩哔哩_bilibili", "_哔哩哔哩 (゜-゜)つロ 干杯~-bilibili", "_哔哩哔哩", "-哔哩哔哩",
                   " - 哔哩哔哩", "_bilibili", "-bilibili")
+# Static facts for core.describe. Both OpenCLI paths borrow the connected browser's Bilibili session.
+DESCRIBE = {
+    "target": "BV 号，或 bilibili.com/video/BV… 链接，多 P 保留 p。b23.tv 短链和 av 号不接受",
+    "example": {"search": {"query": "机械键盘 轴体"}, "read": {"target": "BV1Te5tVide0"}},
+    "paths": {"opencli": {"login": "may_wall", "account": "browser",
+                          "note": "会让已连接浏览器打开 B 站首页，宿主须先拦截音视频请求"},
+              CAPTION_READER: {"login": "may_wall", "account": "browser",
+                               "note": "临时页只请求官方 JSON 并禁止媒体，不打开首页或播放页"}},
+    "about": {"search": "只看结果列表，不打开结果页或播放页"},
+    "notes": {"read": {"opencli": "读第一条字幕轨，不选语言"}},
+}
 _BVID = re.compile(r"BV[0-9A-Za-z]{10}")
 _PAGE = re.compile(r"/video/(BV[0-9A-Za-z]{10})/?")
 _HOSTS = ("www.bilibili.com", "bilibili.com", "m.bilibili.com")

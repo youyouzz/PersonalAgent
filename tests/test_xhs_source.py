@@ -769,6 +769,7 @@ class CliTest(unittest.TestCase):
             shutil.copy(SOURCE / name, self.dir / name)
         (root / "core").mkdir()
         shutil.copy(ROOT / "core/routing.py", root / "core")
+        shutil.copy(ROOT / "core/coverage.py", root / "core")
 
     def call(self, *args, data=None, fails=False):
         stdin = data if isinstance(data, str) or data is None else json.dumps(data)

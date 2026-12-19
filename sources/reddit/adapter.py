@@ -23,6 +23,18 @@ BANNED = (r"author\s*:", r"user\s*:")
 HOSTS = frozenset({"reddit.com", "www.reddit.com", "old.reddit.com", "new.reddit.com",
                    "np.reddit.com", "m.reddit.com", "sh.reddit.com"})
 error_code = social.error_code
+# Static facts for core.describe, built from the constants that parsing enforces.
+DESCRIBE = {
+    "target": "Reddit 帖子或评论链接、redd.it 短链或 t3_ 编号。/s/ 分享短链先展开",
+    "example": {"search": {"query": "dyson battery"},
+                "read": {"target": "https://www.reddit.com/r/BuyItForLife/comments/1abc2d/"}},
+    "parts": {"search": ("results",), "read": social.READ_PARTS},
+    "limit": {"read": f"OpenCLI 读取的顶层评论数，也是保留的评论摘录上限。"
+                      f"每条摘录不超过 {social.MAX_EXCERPT} 字"},
+    "paths": {"opencli": {"login": "may_wall", "account": "browser"}},
+    "about": {"search": "搜索摘要只是线索，不算读过原帖"},
+    "notes": {"read": {"opencli": "每条顶层评论最多带 2 条回复，不展开更多评论，不返回评论永久链接"}},
+}
 
 _ID = re.compile(r"[a-z0-9]{1,12}")
 _COMMUNITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_]{1,20}")

@@ -29,7 +29,7 @@ def _coverage(entries, rows):
     if not isinstance(entries, list):
         raise ValueError("无效的覆盖信息")
     for c in entries:
-        if set(c) != {"action", "via", "status", "missing", "code", "refs", "target", "attempts"}:
+        if set(c) - {"range"} != {"action", "via", "status", "missing", "code", "refs", "target", "attempts"}:
             raise ValueError("未知覆盖字段")
         target = c["target"]
         if (target is None) != (c["action"] == "search") or not isinstance(c["refs"], list):
@@ -40,11 +40,16 @@ def _coverage(entries, rows):
         items = [{"key": KEY_PREFIX + r["id"], "observed_at": r["observed_at"],
                   "source_time": r["date"], "scope": r["scope"], "excerpt": r["evidence"]}
                  for r in selected]
-        validate_result({"schema": "source-result/1", "source": "xiaohongshu",
-                         "action": c["action"], "status": c["status"], "via": c["via"],
-                         "attempts": c["attempts"], "missing": c["missing"], "items": items,
-                         "input": {"key": KEY_PREFIX + target} if target else {"query": "未留存"},
-                         "error": {"code": c["code"]} if c["code"] is not None else None})
+        receipt = {"schema": "source-result/1", "source": "xiaohongshu",
+                   "action": c["action"], "status": c["status"], "via": c["via"],
+                   "attempts": c["attempts"], "missing": c["missing"], "items": items,
+                   "input": {"key": KEY_PREFIX + target} if target else {"query": "未留存"},
+                   "error": {"code": c["code"]} if c["code"] is not None else None}
+        if "range" in c:
+            receipt["coverage"] = c["range"]
+            if not target and "limit" in c["range"]:
+                receipt["input"]["limit"] = c["range"]["limit"]
+        validate_result(receipt)
     return entries
 
 

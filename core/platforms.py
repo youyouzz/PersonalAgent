@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import sys
 
+from core import coverage
+
 SOURCES = ("taobao", "pinduoduo", "xianyu", "zhihu", "1688", "reddit", "x", "bilibili", "youtube")
 EXECUTABLES = ("opencli", "zhihu-cli")
 EXPLICIT_EMPTY_VIAS = {"manual", "host.browser", "host.websearch"}
@@ -75,11 +77,126 @@ def capabilities(values):
     return list(dict.fromkeys(v.strip() for entry in values for v in entry.split(",") if v.strip()))
 
 
-def plan(source, action, params, have):
+def plan(source, action, params, have, *, local=False):
+    """Keep the routes the host declared. Optionally drop paths this machine certainly lacks.
+
+    With local=True every declared path is checked against local files only (no tool runs, no
+    network, no login). A path is dropped only when the check says False. Unknown stays. The
+    reasons go in a top-level `preflight` list, never into the steps, so check-call still
+    matches each step exactly.
+    """
     have = capabilities(have)
     steps = [s for s in routes(source, action, params) if s["via"] in have]
-    return {"source": source, "action": action, "steps": steps,
-            "unavailable": None if steps else "NO_ROUTE"}
+    if not local:
+        return {"source": source, "action": action, "steps": steps,
+                "unavailable": None if steps else "NO_ROUTE"}
+    kept, checks = [], []
+    for step in steps:
+        check = local_check(source, action, step["via"], argv=step.get("argv"))
+        if check not in checks:
+            checks.append(check)
+        if check["local"] is not False:
+            kept.append(step)
+    return {"source": source, "action": action, "steps": kept,
+            "unavailable": None if kept else "NO_ROUTE", "access_checked": False,
+            "preflight": checks}
+
+
+# Sources whose routing lives in their own entry. They can still use the generic local checks.
+SELF_ROUTED = ("xiaohongshu",)
+
+
+def _argv(argv):
+    if argv is None:
+        return None
+    if (not isinstance(argv, (list, tuple)) or not argv
+            or not all(isinstance(a, str) and a.isprintable() for a in argv)):
+        raise ValueError("argv 须为非空字符串列表")
+    return list(argv)
+
+
+def local_check(source, action, via, params=None, *, argv=None):
+    """Local-only availability of one read path: {"via", "local", "reason"}.
+
+    `local` is True when the local pieces look complete, False when this machine certainly
+    cannot run the path, None when it cannot be told locally (host tools, unreadable manifest,
+    unchecked subcommand). True never means logged in or allowed. Pass `params` to check the
+    exact argv that routes would produce, or `argv` for a call a self-routed source built.
+    Nothing is executed and nothing touches the network.
+    """
+    if not isinstance(via, str) or not via:
+        raise ValueError("请提供读取路径")
+    argv = _argv(argv)
+    module = None
+    if source in SELF_ROUTED:
+        if params is not None:
+            raise ValueError("该平台的调用由自身入口生成，请直接传 argv")
+    else:
+        module = adapter(source)
+        if action not in module.ACTIONS:
+            raise ValueError("该平台不支持这个动作")
+        if params is not None:
+            if argv is not None:
+                raise ValueError("params 和 argv 只能二选一")
+            step = next((s for s in routes(source, action, params) if s["via"] == via), None)
+            if step is None:
+                raise ValueError("该动作没有此读取路径")
+            argv = _argv(step.get("argv"))
+
+    def result(local, reason):
+        return {"via": via, "local": local, "reason": reason}
+
+    reader = getattr(module, "OPTIONAL_READERS", {}).get(via)
+    if reader is not None:
+        try:
+            ready = bool(reader.available())
+        except (OSError, ValueError, TypeError, KeyError, ImportError):  # not proof either way
+            return result(None, f"无法判断可选阅读器 {via} 是否可用")
+        return result(True, f"可选阅读器 {via} 已安装") if ready else \
+            result(False, f"可选阅读器 {via} 未安装或版本不符")
+    if via == "zhihu-cli":
+        if _zhihu_binary():
+            return result(True, "已在配置或官方安装位置找到 zhihu-cli")
+        return result(False, "未在官方安装位置或 PERSONAL_AGENT_ZHIHU_CLI 找到 zhihu-cli")
+    if via == "opencli":
+        if not shutil.which("opencli"):
+            return result(False, "本机未找到 opencli 命令")
+        if argv and argv[0] == "opencli" and len(argv) >= 3:
+            site, command = argv[1], argv[2]
+        elif argv is None and module is not None and action in getattr(module, "OPTIONAL_OPENCLI", ()):
+            site, command = source, action
+        else:
+            return result(None, "已找到 opencli，未核对具体子命令")
+        reads = _opencli_reads(site)
+        if reads is None:
+            return result(None, "无法读取 OpenCLI 命令清单，未确认子命令")
+        if command in reads:
+            return result(True, f"OpenCLI 清单列出 {site} {command} 只读命令")
+        return result(False, f"OpenCLI 清单未列出 {site} {command} 只读命令")
+    if argv and argv[0] == via:
+        # A plain local command, e.g. agent-reach. Only its absence is certain.
+        if not shutil.which(via):
+            return result(False, f"本机未找到 {via} 命令")
+        return result(None, f"已找到 {via}，未核对具体子命令")
+    if via == "manual":
+        return result(None, "仅整理已提供的材料")
+    return result(None, "由宿主提供，需宿主确认是否可用")
+
+
+def local_availability(source, action, via, params=None, *, argv=None):
+    """True / False / None: local pieces look complete / certainly missing / unknown."""
+    return local_check(source, action, via, params, argv=argv)["local"]
+
+
+def doctor(source):
+    out = {"installed": {x: bool(shutil.which(x)) for x in EXECUTABLES},
+           "zhihu_cli_configured": bool(_zhihu_binary()), "access_checked": False}
+    module = adapter(source)
+    for command in getattr(module, "OPTIONAL_OPENCLI", ()):
+        out["opencli_" + command] = local_availability(source, command, "opencli")
+    for path, reader in getattr(module, "OPTIONAL_READERS", {}).items():
+        out["installed"][path] = reader.available()
+    return out
 
 
 def _error(module, data, exit_code, via):
@@ -150,11 +267,15 @@ def normalize(source, action, params, via, data, *, observed_at=None, exit_code=
         inputs = dict(params)
     else:
         inputs = {"target": target, **({"limit": params["limit"]} if "limit" in params else {})}
+    if action in coverage.LIST_ACTIONS:
+        inputs.setdefault("limit", coverage.DEFAULT_LIMIT)
     skipped = status == "not_attempted"
-    return {"schema": "source-result/1", "source": source, "action": action, "input": inputs,
-            "observed_at": timestamp(observed_at), "via": [] if skipped else [via], "status": status,
-            "attempts": [] if skipped else [attempt], "items": items, "missing": missing,
-            "error": {"code": code} if code else None}
+    result = {"schema": "source-result/1", "source": source, "action": action, "input": inputs,
+              "observed_at": timestamp(observed_at), "via": [] if skipped else [via], "status": status,
+              "attempts": [] if skipped else [attempt], "items": items, "missing": missing,
+              "error": {"code": code} if code else None}
+    result["coverage"] = coverage.observed(result, via, data, module)
+    return result
 
 
 SCOPE = {"search": {"summary", "card"}, "read": {"body"}, "answers": {"summary"},
@@ -219,6 +340,13 @@ def validate_result(raw):
             attempt["code"] = error["code"]
         if raw["attempts"] != [attempt]:
             raise ValueError("路径与尝试记录不一致")
+    path = (action, via[0] if via else None)
+    if status in ("ok", "partial") and "coverage" in raw:
+        gaps = module.DESCRIBE.get("gaps", {}).get(action, {}).get(via[0], ())
+        if not set(gaps).issubset(missing):
+            raise ValueError("该路径无法核实的部分须保留在缺项中")
+    coverage.validate_coverage(raw, window=getattr(module, "READ_WINDOWS", {}).get(path),
+                               paged=path in getattr(module, "PAGED_PATHS", ()))
     return raw
 
 
@@ -252,7 +380,9 @@ def _opencli_reads(site):
             return None
         with manifest.open(encoding="utf-8") as f:
             rows = read_json(f)
-        if isinstance(rows, list) and rows and all(isinstance(r, dict) and "access" in r for r in rows):
+        if isinstance(rows, list) and rows and all(
+                isinstance(r, dict) and all(isinstance(r.get(k), str) and r[k] for k in ("site", "name", "access"))
+                for r in rows):
             return sorted({r["name"] for r in rows if r.get("site") == site and r.get("access") == "read"})
     except (OSError, IndexError, ValueError, KeyError, TypeError, RuntimeError):
         pass
@@ -342,19 +472,44 @@ def _print_digest_pages(digest):
     return 0
 
 
+def describe_action(source, action):
+    """Augment the adapter description with offline checks, without probing account access."""
+    from core.describe import LOGIN_NOTE, describe
+
+    out = describe(source, action)
+    out["static"] = False
+    out["access_checked"] = False
+    out["note"] = "local 仅检查本机依赖，null 表示未知。未检查权限或剩余额度。" + LOGIN_NOTE
+    for via, path in out["paths"].items():
+        if source == "xiaohongshu":
+            from sources.xiaohongshu.xhs_tools import check_parts
+            checks = check_parts(action, via, path["evidence"]["parts"])
+            states = {check["local"] for check in checks}
+            path["local"] = states.pop() if len(states) == 1 else None
+            path["preflight"] = checks
+        else:
+            params = out["example"]["params"] if path["runner"] == "agent" else None
+            check = local_check(source, action, via, params)
+            path.update(local=check["local"], reason=check["reason"])
+    return out
+
+
 def source_main(source, argv):
     cli = argparse.ArgumentParser(prog=f"source {source}", description="生成只读路径、整理回执或显式执行一次查询")
     commands = cli.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor", help="检查本地命令、清单和可选依赖，不登录或联网")
+    info = commands.add_parser("describe", help="查看动作参数、读取范围、登录与额度要求和本机依赖")
+    info.add_argument("--action", choices=adapter(source).ACTIONS, required=True)
     for cmd in ("route", "normalize", "run", "check-call"):
         op = commands.add_parser(cmd, allow_abbrev=False)
         op.add_argument("--action", choices=adapter(source).ACTIONS, required=True)
         op.add_argument("--query")
         op.add_argument("--target")
         op.add_argument("--city")
-        op.add_argument("--limit", type=int, help="每次默认 10 项，仅适用于列表动作")
+        op.add_argument("--limit", type=int, help=f"默认 {coverage.DEFAULT_LIMIT} 项，具体含义见 describe")
         if cmd == "route":
             op.add_argument("--have", action="append", default=[], help="已获准的读取路径，可重复")
+            op.add_argument("--local", action="store_true", help="排除本机确定缺少的工具和子命令")
         if cmd in ("normalize", "run"):
             op.add_argument("--via", required=True)
             if getattr(adapter(source), "CAPTION_READER", None):
@@ -379,19 +534,12 @@ def source_main(source, argv):
         cli.error("--for-digest 只接受已有字幕，不能用搜索结果生成视频总结")
     try:
         params = {k: v for k, v in vars(a).items() if k in ("query", "target", "city", "limit") and v is not None}
-        if getattr(a, "action", None) in ("search", "answers", "reviews"):
-            params.setdefault("limit", 10)
         if a.command == "doctor":
-            out = {"installed": {x: bool(shutil.which(x)) for x in EXECUTABLES},
-                   "zhihu_cli_configured": bool(_zhihu_binary()), "access_checked": False}
-            module = adapter(source)
-            for command in getattr(module, "OPTIONAL_OPENCLI", ()):
-                installed = _opencli_reads(source)
-                out["opencli_" + command] = None if installed is None else command in installed
-            for path, reader in getattr(module, "OPTIONAL_READERS", {}).items():
-                out["installed"][path] = reader.available()
+            out = doctor(source)
+        elif a.command == "describe":
+            out = describe_action(source, a.action)
         elif a.command == "route":
-            out = plan(source, a.action, params, a.have)
+            out = plan(source, a.action, params, a.have, local=a.local)
         elif a.command == "check-call":
             call = read_json(sys.stdin)
             if call not in routes(source, a.action, params):

@@ -283,7 +283,10 @@ def remove(events, *, note=None, before=None):
                 continue
             remaining = [k for k in entry["refs"] if k in refs]
             if remaining or not entry["refs"]:
-                coverage.append({**entry, "refs": remaining})
+                kept_entry = {**entry, "refs": remaining}
+                if len(remaining) != len(entry["refs"]):
+                    kept_entry.pop("range", None)  # The original count no longer describes the retained sample.
+                coverage.append(kept_entry)
         # A round may have changed the task budget even if its last note was just erased.
         # Preserve that change for other notes without keeping the erased note's references.
         if not rows and not coverage and not known and e["rows"]:

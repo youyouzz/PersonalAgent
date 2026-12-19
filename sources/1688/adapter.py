@@ -34,6 +34,15 @@ FIELDS = {
                "tiers": "specs", "stock": "stock", "shop": ("text", 60), "location": ("text", 30),
                "shipping": ("text", 40), "specs": "specs"},
 }
+# Static facts for core.describe. Limits, parts and fields above stay the only source of numbers.
+DESCRIBE = {
+    "target": "1688 商品 ID，或 detail.1688.com/offer/<ID>.html 等商品页链接",
+    "example": {"search": {"query": "收纳盒"}, "detail": {"target": "900000000001"}},
+    "paths": {"opencli": {"login": "required", "account": "browser"}},
+    "about": {"search": "price 是计价单位的批发单价，不是整单价或到手价",
+              "detail": "price 是计价单位单价，tiers 是起订量到单价的阶梯"},
+    "gaps": {"detail": {"opencli": ("variant", "shipping", "spec_table")}},
+}
 SEARCH = "https://s.1688.com/selloffer/offer_search.htm?charset=utf8&keywords="
 _OFFER = re.compile(r"/offer/([0-9]+)\.html")
 _UNIT = re.compile(r"[\u4e00-\u9fffA-Za-z]{1,6}")
