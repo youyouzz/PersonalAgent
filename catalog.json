@@ -127,7 +127,7 @@
       "sources": ["xiaohongshu", "zhihu", "reddit", "x"]
     },
     "video-digest": {
-      "description": "检索 B 站和 YouTube 视频标题，依据已有字幕按时间整理要点，不下载音视频",
+      "description": "用 B 站和 YouTube 的字幕全文按主题总结观点、证据、数据与限制，按需定位原话",
       "entry": "SKILL.md",
       "guide": "SKILL.md",
       "sources": ["bilibili", "youtube"]

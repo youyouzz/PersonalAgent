@@ -15,7 +15,8 @@ from sources.youtube import captions
 SOURCE = "youtube"
 ACTIONS = video.ACTIONS
 SCOPE = video.SCOPE
-OPTIONAL_READERS = {"youtube-transcript-api": captions}
+CAPTION_READER = "youtube-transcript-api"
+OPTIONAL_READERS = {CAPTION_READER: captions}
 VIAS = {"search": ("host.websearch",), "read": ("manual", *OPTIONAL_READERS)}
 # Parsing also takes search results the user pasted.
 READERS = {"search": VIAS["search"] + ("manual",), "read": VIAS["read"]}
@@ -59,7 +60,7 @@ def routes(action, params):
     if action == "search":
         return [video.search_route("youtube.com", "YouTube ", p)]
     return [video.manual_route(p["target"]),
-            {"via": "youtube-transcript-api", "open": p["target"]["url"],
+            {"via": CAPTION_READER, "open": p["target"]["url"],
              "instruction": "仅用可选文本读取器取得已有字幕。不要在浏览器打开或播放。需登录、验证或播放器令牌时停止。"}]
 
 

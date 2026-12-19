@@ -34,7 +34,7 @@ class CaptionGuardTest(unittest.TestCase):
                                                      "[01:30.00 - 01:32.00] 结尾 ＊")]:
             output = io.StringIO()
             with self.subTest(flags=flags), patch.object(sys, "platform", "darwin"), \
-                    patch("os.path.isfile", return_value=True), patch("core.video.MAX_SEGMENTS", 1), \
+                    patch("os.path.isfile", return_value=True), \
                     patch.object(bilibili, "fetch", return_value=data) as read, \
                     patch.object(subprocess, "run") as copy, patch.object(sys, "stdout", output):
                 self.assertEqual(platforms.source_main("bilibili", args + flags), 0)
@@ -45,6 +45,68 @@ class CaptionGuardTest(unittest.TestCase):
                 self.assertEqual(json.loads(output.getvalue())["copied"], 3)
                 self.assertNotIn("SECRET", output.getvalue())
                 self.assertNotIn("重复", output.getvalue())
+
+    def test_digest_runs_once_without_clipboard_or_fallback_on_both_platforms(self):
+        for source, via, target in (("youtube", "youtube-transcript-api", WATCH),
+                                    ("bilibili", "opencli-text", "https://www.bilibili.com/video/BV1234567890/")):
+            args = ["run", "--action", "read", "--target", target, "--via", via, "--for-digest"]
+            reader = platforms.adapter(source).OPTIONAL_READERS[via]
+            rows = [{"start": 1, "end": 2, "text": "报价 50 元"}, {"start": 99, "end": 100, "text": "更正为 60 元"}]
+            payload = {"url": target, "subtitles": rows, "lang": "zh", "track": "uploaded"}
+            for response in (payload, {"error": "NO_CONTENT"}, {"error": "ACCESS_RESTRICTED"}):
+                output = io.StringIO()
+                with self.subTest(source=source, error=response.get("error")), \
+                        patch.object(reader, "fetch", return_value=response) as read, \
+                        patch.object(subprocess, "run", side_effect=AssertionError("unexpected command")), \
+                        patch.object(sys, "stdout", output):
+                    self.assertEqual(platforms.source_main(source, args), 0)
+                    read.assert_called_once_with(target)
+                    result = json.loads(output.getvalue())
+                    if "error" in response:
+                        self.assertEqual(result["error"], {"code": response["error"]})
+                        self.assertNotIn("blocks", result)
+                    else:
+                        self.assertEqual(result["blocks"], [{"number": 1, "text": "报价 50 元\n更正为 60 元"}])
+                        self.assertEqual(result["via"], [via])
+
+    def test_paged_digest_reads_once_and_reports_early_disconnect(self):
+        args = ["run", "--action", "read", "--target", VIDEO, "--via", "youtube-transcript-api",
+                "--for-digest", "paged"]
+        rows = [{"start": i * 12, "end": i * 12 + 1, "text": "样本数据" * 60 + str(i)} for i in range(45)]
+        data = {"url": WATCH, "track": "auto", "lang": "zh", "subtitles": rows}
+        for stdin, exit_code in (("\n" * 10, 0), ("", 1)):
+            output, errors = io.StringIO(), io.StringIO()
+            with patch("sources.youtube.captions.fetch", return_value=data) as read, \
+                    patch.object(sys, "stdin", io.StringIO(stdin)), patch.object(sys, "stdout", output), \
+                    patch.object(sys, "stderr", errors):
+                self.assertEqual(platforms.source_main("youtube", args), exit_code)
+                read.assert_called_once_with(WATCH)
+            pages = [json.loads(line) for line in output.getvalue().splitlines()]
+            self.assertGreater(pages[0]["block_count"], 1)
+            if exit_code:
+                self.assertEqual(len(pages), 1)
+                self.assertTrue(errors.getvalue())
+            else:
+                self.assertEqual(len(pages), pages[0]["block_count"])
+                self.assertEqual([p["blocks"][0]["number"] for p in pages], list(range(1, len(pages) + 1)))
+                self.assertEqual("\n".join(p["blocks"][0]["text"] for p in pages),
+                                 "\n".join(row["text"] for row in rows))
+
+    def test_youtube_can_explicitly_copy_and_rejects_copy_with_digest_before_reading(self):
+        via = "youtube-transcript-api"
+        args = ["run", "--action", "read", "--target", VIDEO, "--via", via, "--copy", "timed"]
+        data = {"url": WATCH, "track": "uploaded", "lang": "en",
+                "subtitles": [{"start": 0, "end": 1.5, "text": "one"}]}
+        with patch.object(sys, "platform", "darwin"), patch("os.path.isfile", return_value=True), \
+                patch("sources.youtube.captions.fetch", return_value=data) as read, \
+                patch.object(subprocess, "run") as copy, patch.object(sys, "stdout", io.StringIO()):
+            with self.assertRaises(SystemExit), patch.object(sys, "stderr", io.StringIO()):
+                platforms.source_main("youtube", args + ["--for-digest"])
+            read.assert_not_called()
+            self.assertEqual(platforms.source_main("youtube", args), 0)
+            read.assert_called_once_with(WATCH)
+            copy.assert_called_once()
+            self.assertEqual(copy.call_args.kwargs["input"], b"[00:00.00 - 00:01.50] one")
 
     def test_copy_never_overwrites_clipboard_on_empty_or_blocked_reads(self):
         target = {"target": "BV1234567890"}

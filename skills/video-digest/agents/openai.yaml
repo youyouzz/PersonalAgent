@@ -1,3 +1,3 @@
 interface:
-  display_name: "视频字幕摘要"
-  short_description: "按标题检索哔哩哔哩和 YouTube 视频，读取已有字幕，按时间整理要点"
+  display_name: "视频全文总结"
+  short_description: "读完 B 站或 YouTube 字幕，按主题总结结论、论据、数据和适用条件"

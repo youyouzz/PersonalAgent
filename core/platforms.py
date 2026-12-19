@@ -281,7 +281,7 @@ def execute(source, action, params, via, *, allow_metered=False, media_blocked=F
     selected = next((s for s in routes(source, action, params) if s["via"] == via), None)
     module = adapter(source)
     if copy_mode is not None:
-        if (action != "read" or not selected or via != getattr(module, "CAPTION_COPY_VIA", None)
+        if (action != "read" or not selected or via != getattr(module, "CAPTION_READER", None)
                 or copy_mode not in ("plain", "timed")):
             raise ValueError("此路径不支持复制字幕")
         if sys.platform != "darwin" or not os.path.isfile("/usr/bin/pbcopy"):
@@ -332,6 +332,16 @@ def execute(source, action, params, via, *, allow_metered=False, media_blocked=F
         return normalize(source, action, params, via, {"error": "TOOL_ERROR"}, exit_code=rc)
 
 
+def _print_digest_pages(digest):
+    """Let a host with a bounded tool window consume one read without a file or a refetch."""
+    for block in digest["blocks"]:
+        if block["number"] > 1 and not sys.stdin.readline():
+            print("字幕尚未全部交付，不能当作全文总结", file=sys.stderr)
+            return 1
+        print(json.dumps({**digest, "blocks": [block]}, ensure_ascii=False, allow_nan=False), flush=True)
+    return 0
+
+
 def source_main(source, argv):
     cli = argparse.ArgumentParser(prog=f"source {source}", description="生成只读路径、整理回执或显式执行一次查询")
     commands = cli.add_subparsers(dest="command", required=True)
@@ -347,18 +357,26 @@ def source_main(source, argv):
             op.add_argument("--have", action="append", default=[], help="已获准的读取路径，可重复")
         if cmd in ("normalize", "run"):
             op.add_argument("--via", required=True)
+            if getattr(adapter(source), "CAPTION_READER", None):
+                output = op.add_mutually_exclusive_group()
+                output.add_argument("--for-digest", nargs="?", const="all",
+                                    choices=("all", "paged") if cmd == "run" else ("all",),
+                                    help="将完整字幕分块交给宿主 AI。run 可选 paged，每输入一行取下一块")
+                if cmd == "run":
+                    output.add_argument("--copy", choices=("plain", "timed"), nargs="?", const="plain",
+                                        help="macOS 复制整条字幕到剪贴板，plain 为纯文本，timed 带起止时间")
         if cmd == "normalize":
             op.add_argument("--observed-at")
             op.add_argument("--exit-code", type=int, default=0)
         if cmd == "run":
             op.add_argument("--allow-metered", action="store_true", help="已确认可使用知乎额度")
-            if getattr(adapter(source), "CAPTION_COPY_VIA", None):
-                op.add_argument("--copy", choices=("plain", "timed"), nargs="?", const="plain",
-                                help="macOS 复制整条字幕到剪贴板，plain 为纯文本，timed 带起止时间")
             if getattr(adapter(source), "REQUIRES_MEDIA_BLOCK", ()):
                 op.add_argument("--media-blocked", action="store_true",
                                 help="宿主已阻止音视频网络请求。此参数仅声明现状，不会配置浏览器")
     a = cli.parse_args(argv)
+    for_digest = getattr(a, "for_digest", None)
+    if for_digest and a.action != "read":
+        cli.error("--for-digest 只接受已有字幕，不能用搜索结果生成视频总结")
     try:
         params = {k: v for k, v in vars(a).items() if k in ("query", "target", "city", "limit") and v is not None}
         if getattr(a, "action", None) in ("search", "answers", "reviews"):
@@ -385,6 +403,11 @@ def source_main(source, argv):
         else:
             out = execute(source, a.action, params, a.via, allow_metered=a.allow_metered,
                           media_blocked=getattr(a, "media_blocked", False), copy_mode=getattr(a, "copy", None))
+        if for_digest and out["items"]:
+            from core.video import digest_input
+            out = digest_input(out)
+            if for_digest == "paged":
+                return _print_digest_pages(out)
         print(json.dumps(out, ensure_ascii=False, allow_nan=False))
         if getattr(a, "copy", None) and not out.get("copied"):
             return 1

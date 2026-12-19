@@ -21,7 +21,8 @@ DEFAULT_LIMIT, MAX_LIMIT = 10, 20
 # uploaded: subtitles the creator or platform staff provided. auto: platform speech recognition.
 # translated: a translation track. unknown: nobody said where the text came from.
 TRACKS = ("uploaded", "auto", "translated", "unknown")
-SEGMENT_SECONDS, SEGMENT_CHARS, GAP_SECONDS, MAX_SEGMENTS = 60, 360, 10, 400
+SEGMENT_SECONDS, SEGMENT_CHARS, GAP_SECONDS = 60, 360, 10
+DIGEST_CHARS = 4800
 MAX_SECONDS = 24 * 3600
 EARLIEST = date(2005, 1, 1)
 CHINA, UTC = timezone(timedelta(hours=8)), timezone.utc
@@ -129,16 +130,21 @@ def manual_route(ref):
 
 # ── text, times and dates ─────────────────────────────────────────────────────
 
-def clean(value):
-    """Single-line plain text with markup removed and personal details masked, or None."""
-    if not isinstance(value, str):
-        return None
+def _plain(value):
     text = _STYLE_TAG.sub("", _TIME_TAG.sub("", value))
     text = _TAG.sub(" ", html.unescape(_TAG.sub(" ", text)))
-    text = " ".join(_CONTROL.sub(" ", text).split())
+    return " ".join(_CONTROL.sub(" ", text).split())
+
+
+def _mask(text):
     for pattern in _PRIVATE:
         text = pattern.sub("＊", text)
-    return text or None
+    return text
+
+
+def clean(value):
+    """Single-line plain text with markup removed and personal details masked, or None."""
+    return (_mask(_plain(value)) or None) if isinstance(value, str) else None
 
 
 def clip(text, limit):
@@ -299,20 +305,27 @@ def subtitle_text(text):
     `skipped` is True when some SRT or WebVTT blocks had a timing line that could not be read.
     """
     text = text.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
-    if "-->" not in text or _RANGE.fullmatch(text.partition("\n")[0].strip()):
+    if "-->" not in text or _RANGE.fullmatch(text.lstrip().partition("\n")[0].strip()):
         return _transcript(text), False
     cues, skipped = [], False
     for block in re.split(r"\n[ \t]*\n", text.strip()):
-        lines = block.split("\n")
+        lines = block.strip().split("\n")
+        if re.match(r"^(NOTE|STYLE|REGION)(?:\s|$)", lines[0]):
+            continue
         at = next((i for i, line in enumerate(lines) if "-->" in line), None)
         if at is None:
-            continue  # WEBVTT header, NOTE, STYLE or a stray cue number
+            if not lines[0].startswith("WEBVTT") and any(line.strip() and not line.strip().isdigit() for line in lines):
+                skipped = True
+            continue
         match = _ARROW.fullmatch(lines[at])
         try:
             if not match:
                 raise ValueError("时间轴格式无法识别")
             start, end = seconds(match[1]), seconds(match[2])
         except ValueError:
+            skipped = True
+            continue
+        if end < start:
             skipped = True
             continue
         cues.append((start, end, "\n".join(lines[at + 1:])))
@@ -372,7 +385,7 @@ def subtitle_rows(rows):
 
 
 def caption_lines(rows, *, timed):
-    """Format the selected track before merging, deduplication or receipt limits."""
+    """Format the selected track before merging or deduplicating lines."""
     def stamp(value):
         minutes, rest = divmod(round(value * 100), 6000)
         seconds, hundredths = divmod(rest, 100)
@@ -390,38 +403,46 @@ def caption_lines(rows, *, timed):
 
 
 def _tidy(cues):
-    """Clean each line, drop lines repeated from the previous cue (rolling captions), sort by time."""
-    out, previous = [], set()
+    """Only remove a rolling overlap at the boundary of adjacent timed cues."""
+    if all(cue[0] is not None for cue in cues):
+        cues = sorted(cues, key=lambda cue: cue[0])
+    out, previous, previous_end = [], [], None
     for start, end, text in cues:
         if not isinstance(text, str):
             raise ValueError("字幕文本须为字符串")
-        lines = [line for line in map(clean, text.split("\n")) if line]
-        fresh = [line for line in lines if line not in previous]
-        previous = set(lines)
+        lines = list(filter(None, map(_plain, text.splitlines())))
+        overlap = 0
+        if lines and previous and start is not None and previous_end is not None and start <= previous_end:
+            # Match before masking. Different values may clean to the same placeholder.
+            if lines == previous:
+                overlap = len(lines)
+            elif previous[-1] == lines[0]:
+                overlap = 1
+        if start is not None and (end is None or end < start):
+            end = start
+        fresh = " ".join(map(_mask, lines[overlap:]))
         if fresh:
-            if start is not None and (end is None or end < start):
-                end = start
-            out.append((start, end, " ".join(fresh)))
-    if out and all(cue[0] is not None for cue in out):
-        out.sort(key=lambda cue: cue[0])
+            out.append((start, end, fresh))
+        previous, previous_end = lines, end
     return out
 
 
 def _chunks(text, size):
-    while len(text) > size:
-        cut = max(text.rfind(mark, 0, size) for mark in _BREAKS)
-        cut = cut + 1 if cut >= size // 2 else size
-        yield text[:cut].strip()
-        text = text[cut:].strip()
-    if text:
-        yield text
+    start = 0
+    while len(text) - start > size:
+        cut = max(text.rfind(mark, start, start + size) for mark in _BREAKS)
+        cut = cut + 1 if cut >= start + size // 2 else start + size
+        yield text[start:cut].strip()
+        start = cut
+    if start < len(text):
+        yield text[start:].strip()
 
 
 def segment(cues):
     """Merge cues into segments of at most SEGMENT_SECONDS and SEGMENT_CHARS.
 
     A pause longer than GAP_SECONDS starts a new segment, so missing stretches show up as jumps
-    between one segment's end and the next start. Returns (segments, truncated).
+    between one segment's end and the next start. Keep the entire supplied track.
     """
     parts, current, last = [], None, None
     for start, end, text in cues:
@@ -436,8 +457,6 @@ def segment(cues):
                 current = None
             pause = False
             if current is None:
-                if len(parts) >= MAX_SEGMENTS:
-                    return parts, True
                 current = {"start": start, "end": end, "text": piece}
             else:
                 current["text"] += " " + piece
@@ -447,18 +466,18 @@ def segment(cues):
             last = end if last is None else max(last, end)
     if current is not None:
         parts.append(current)
-    return parts, False
+    return parts
 
 
 def read_items(ref, cues, *, track, lang=None, truncated=False):
     """Body items, one per segment, each with its time range, text, track and language.
 
     Missing: `timestamps` when some text has no time, `track` when the track is unknown,
-    `full_text` when the material or the segment cap cut the subtitles short.
+    `full_text` when the supplied material was incomplete or some cues failed to parse.
     """
     if track not in TRACKS:
         raise ValueError("track 须为 " + "、".join(TRACKS))
-    parts, cut = segment(_tidy(cues))
+    parts = segment(_tidy(cues))
     if not parts:
         return [], []
     items = []
@@ -472,7 +491,7 @@ def read_items(ref, cues, *, track, lang=None, truncated=False):
         items.append(item)
     missing = [name for name, gap in (("timestamps", any(p["start"] is None for p in parts)),
                                       ("track", track == "unknown"),
-                                      ("full_text", truncated or cut)) if gap]
+                                      ("full_text", truncated)) if gap]
     return items, missing
 
 
@@ -497,3 +516,39 @@ def read_material(ref, data, resolve):
         raise ValueError("subtitles 须为字幕文本或逐条字幕数组")
     return read_items(ref, cues, track=track, lang=language(data.get("lang")),
                       truncated=truncated or skipped)
+
+
+def digest_input(receipt):
+    """Pack a single normalized track for the host model, without repeating metadata.
+
+    Blocks are transport units, not chapter boundaries. No excerpt is sampled or clipped.
+    """
+    if receipt["action"] != "read" or receipt["status"] not in ("ok", "partial") or not receipt["items"]:
+        raise ValueError("总结需要已读到的字幕正文")
+    items = receipt["items"]
+    first = items[0]
+    blocks, lines = [], []
+    length = gaps = 0
+    previous_end = None
+    for item in items:
+        if (item["scope"] != "body" or item["url"] != receipt["input"]["target"]
+                or item["track"] != first["track"] or item.get("lang") != first.get("lang")):
+            raise ValueError("一次只整理同一视频、分 P 和语言的单条字幕轨")
+        if "start" in item and "end" in item:
+            start, end = seconds(item["start"]), seconds(item["end"])
+            if previous_end is not None and start - previous_end > GAP_SECONDS:
+                gaps += 1
+            previous_end = max(previous_end or 0, end)
+        else:
+            previous_end = None
+        line = item["excerpt"]
+        if lines and length + len(line) > DIGEST_CHARS:
+            blocks.append({"number": len(blocks) + 1, "text": "\n".join(lines)})
+            lines, length = [], 0
+        lines.append(line)
+        length += len(line) + 1
+    blocks.append({"number": len(blocks) + 1, "text": "\n".join(lines)})
+    return {"schema": "video-digest-input/1", "source": receipt["source"], "url": first["url"],
+            "observed_at": receipt["observed_at"], "via": receipt["via"], "status": receipt["status"],
+            "missing": receipt["missing"], "track": first["track"], "lang": first.get("lang"),
+            "gap_count": gaps, "segment_count": len(items), "block_count": len(blocks), "blocks": blocks}

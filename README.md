@@ -12,7 +12,7 @@
 | [wrap-up](skills/wrap-up/SKILL.md) | 总结这轮改了什么决定、为什么、下一步从哪继续 | 当前对话、指定的交接材料或任务记录 |
 | [library-maintenance](skills/library-maintenance/SKILL.md) | 查断链、重复笔记、导航遗漏和需要复核的旧内容，先给修订建议 | 本地 P-LifeLibrary，只读检查 |
 | [travel](skills/travel/SKILL.md) | 安排行程，核对时间、交通、预算、预约和天气备选 | 用户材料、官方信息、公开攻略和亲历帖 |
-| [video-digest](skills/video-digest/SKILL.md) | 搜标题，按已有字幕和时间戳整理要点。不播放或下载音视频 | [B 站](sources/bilibili/hosts.md)、[YouTube](sources/youtube/hosts.md) 和给定字幕 |
+| [video-digest](skills/video-digest/SKILL.md) | 读完可用字幕，由助手按主题总结结论、论据、数据、分歧和适用条件 | [B 站](sources/bilibili/hosts.md)、[YouTube](sources/youtube/hosts.md) 和给定字幕 |
 
 平台也可以单独用。接入选型和局限见[调研记录](docs/跨平台个人助手与租房技能调研.md#平台接入候选)。
 
@@ -26,7 +26,7 @@
 - “用 wrap-up 给下个对话做个交接。只说上次交接后改变的决定、理由和待办。”
 - “我想住高新园站附近，先列小区，选出通勤方便的，再去小红书找一手房东。”
 - “两个人去杭州，周日晚上要回来。核实末班车，算上去车站的时间和雨天备选。”
-- “看看这个视频里讲到续航的部分。只用已有字幕，给出原始时间点。”
+- “总结这两条视频，讲清续航差异有多大、怎么测的、什么条件下结论会变。”
 
 新闻简报、整理、核查和交接默认只在对话里交付。要写入个人知识库时，明确说把哪些内容存入 P-LifeLibrary。
 
@@ -93,6 +93,7 @@ rg -l -F -g '*.md' -- '人体工学椅' "$library/购物"
 - `plan` 和 `route` 只列出步骤。用 `--have` 逐个声明宿主已获准的能力。`doctor` 只检查本地命令和配置，不检查账号或登录状态。
 - 电商来源和知乎支持用 `run --via opencli` 或 `run --via zhihu-cli` 显式执行相应只读动作。知乎 CLI 会识别 macOS 和 Linux 上的官方安装目录，可用 `PERSONAL_AGENT_ZHIHU_CLI` 指定其他绝对路径。调用可能消耗额度，另需 `--allow-metered`。浏览器和 MCP 由宿主操作。小红书沿用[自己的接入流程](sources/xiaohongshu/hosts.md)。
 - 视频标题优先用宿主 WebSearch。获准使用已连接的浏览器会话后，[B 站](sources/bilibili/hosts.md) 可用 `--via opencli-text` 直接读官方元数据和已有字幕，跳过首页和播放页。原有 `--via opencli` 会打开首页，只有宿主已阻止媒体请求时才可声明 `--media-blocked`。YouTube 用可选的独立文本读取器。两者都支持直接整理给定字幕。
+- 视频总结在 `run` 或 `normalize` 的 `--action read` 后加 `--for-digest`，把所选字幕轨的全部可用文本按编号交给当前助手。命令只准备材料，助手读完后跨段合并观点，默认不输出时间线。两边的文本读取器都可在明确要求时用 `--copy` 或 `--copy timed` 写入 macOS 剪贴板。
 - 现成工具输出交给平台的 `normalize`，按顺序把回执数组交给购物技能的 `prepare`。宿主对照证据核实具体规格、价格条件和评论归属，再运行 `compare`。仅用户给材料时可以直接整理成商品事实，不需要安装外部 CLI。
 - 登录、验证、额度、限流或平台限制会阻止继续访问该来源。空返回、读取不完整、明确没有匹配分别报告。离线回放验证接口和判断规则，不能保证线上页面或账号可用。
 

@@ -71,9 +71,9 @@ class TargetAndRouteTest(unittest.TestCase):
     def test_read_routes_never_lead_to_the_play_page(self):
         target = f"https://m.bilibili.com/video/{BV}?p=2&vd_source=SECRET&t=30"
         read = bl.routes("read", {"target": target})
-        self.assertEqual([r["via"] for r in read], ["opencli", "opencli-text", "manual"])
-        self.assertEqual(read[0]["argv"], ["opencli", "bilibili", "subtitle", BV, "--page", "2", "-f", "json"])
-        self.assertEqual(bl.routes("read", {"target": BV})[0]["argv"],
+        self.assertEqual([r["via"] for r in read], ["opencli-text", "opencli", "manual"])
+        self.assertEqual(read[1]["argv"], ["opencli", "bilibili", "subtitle", BV, "--page", "2", "-f", "json"])
+        self.assertEqual(bl.routes("read", {"target": BV})[1]["argv"],
                          ["opencli", "bilibili", "subtitle", BV, "-f", "json"])
         youtube = yt.routes("read", {"target": f"https://youtu.be/{YT_ID}?si=SECRET"})
         self.assertIn("manual", [r["via"] for r in youtube])
@@ -282,17 +282,55 @@ class SubtitleParseTest(unittest.TestCase):
                 bl.parse("read", {"target": BV}, material, "manual")
         self.assertEqual(bl.parse("read", {"target": BV}, dict(srt, subtitles=[]), "manual"), ([], []))
 
-    def test_long_text_is_chunked_and_the_segment_cap_is_reported(self):
+    def test_long_text_and_legacy_opencli_keep_the_tail(self):
         cue = "句子。" * 300
         items, missing = bl.parse("read", {"target": BV}, subtitle_rows([(5, 9, cue)], track="cc"), "opencli")
         self.assertEqual(missing, [])
         self.assertTrue(all(len(i["excerpt"]) <= video.SEGMENT_CHARS for i in items))
         self.assertEqual("".join(i["excerpt"] for i in items), cue)
         self.assertEqual({(i["start"], i["end"]) for i in items}, {("00:05", "00:09")})
-        many = subtitle_rows([(t * 20.0, t * 20.0 + 1, f"第{t}句") for t in range(6)], track="cc")
-        with mock.patch.object(video, "MAX_SEGMENTS", 2):
-            items, missing = bl.parse("read", {"target": BV}, many, "opencli")
-        self.assertEqual((len(items), missing), (2, ["full_text"]))
+        many = subtitle_rows([(t * 20.0, t * 20.0 + 1, f"第{t}句") for t in range(401)], track="cc")
+        items, missing = bl.parse("read", {"target": BV}, many, "opencli")
+        self.assertEqual((len(items), missing, items[-1]["excerpt"]), (401, [], "第400句"))
+
+    def test_rolling_dedup_preserves_returns_and_non_overlapping_repetitions(self):
+        rows = [(0, 2, "原报价\n含税"), (2, 4, "含税\n更正\n原报价"), (20, 21, "原报价")]
+        items, _ = bl.parse("read", {"target": BV}, subtitle_rows(rows), "opencli")
+        self.assertEqual(segments(items), [("00:00", "00:04", "原报价 含税 更正 原报价"),
+                                           ("00:20", "00:21", "原报价")])
+
+    def test_digest_includes_every_segment_and_the_last_correction_on_both_sources(self):
+        lines = [f"第{i}项的样本为{i + 1}台，限室内" for i in range(400)]
+        lines.append("更正，第3项费用不含税，低温场景未测试。")
+        rows = [{"start": i * 12, "end": i * 12 + 1, "text": line} for i, line in enumerate(lines)]
+        for module, target in ((bl, BL_P2), (yt, YT)):
+            with self.subTest(source=module.SOURCE):
+                data = {"url": target, "subtitles": rows, "track": "auto", "lang": "zh"}
+                receipt = platforms.normalize(module.SOURCE, "read", {"target": target}, "manual", data)
+                platforms.validate_result(receipt)
+                result = video.digest_input(receipt)
+                self.assertEqual((result["status"], result["missing"], result["segment_count"]), ("ok", [], 401))
+                self.assertEqual(result["gap_count"], 400)
+                self.assertGreater(result["block_count"], 1)
+                self.assertEqual([b["number"] for b in result["blocks"]], list(range(1, result["block_count"] + 1)))
+                self.assertTrue(all(len(b["text"]) <= video.DIGEST_CHARS for b in result["blocks"]))
+                self.assertEqual("\n".join(b["text"] for b in result["blocks"]), "\n".join(lines))
+
+    def test_digest_keeps_missing_evidence_and_rejects_search_or_mixed_sources(self):
+        data = {"url": BL, "subtitles": "仅有片段\n联系 a@example.com", "truncated": True}
+        result = platforms.normalize("bilibili", "read", {"target": BV}, "manual", data)
+        digest = video.digest_input(result)
+        self.assertEqual((digest["status"], digest["missing"]), ("partial", ["timestamps", "track", "full_text"]))
+        self.assertEqual(digest["blocks"][0]["text"], "仅有片段 联系 ＊")
+        result["items"].append(dict(result["items"][0], url=BL_P2))
+        with self.assertRaises(ValueError):
+            video.digest_input(result)
+        with self.assertRaises(ValueError):
+            video.digest_input(platforms.normalize("bilibili", "search", {"query": "键盘"}, "opencli", BL_SEARCH))
+        with self.assertRaises(ValueError):
+            video.digest_input(platforms.normalize("bilibili", "read", {"target": BV}, "manual", {"error": "NO_CONTENT"}))
+        partial = SRT + "\n\n3\n时间轴已损坏\n未定位的内容"
+        self.assertTrue(video.subtitle_text(partial)[1])
 
     def test_privacy_masking_keeps_ordinary_words(self):
         text = ("Visit https://x.example/a or mail a.b@example.com, call 138 0000 0000, WeChat: abc12345, "
@@ -382,7 +420,7 @@ class PlatformBoundaryTest(unittest.TestCase):
     def test_only_routed_opencli_commands_run(self):
         rows = subtitle_rows([(0, 2, "字幕")], track="cc", lang="zh-CN")
         done = subprocess.CompletedProcess([], 0, json.dumps({"ok": True, "data": rows}).encode())
-        argv = bl.routes("read", {"target": BL_P2})[0]["argv"]
+        argv = next(r["argv"] for r in bl.routes("read", {"target": BL_P2}) if r["via"] == "opencli")
         with mock.patch.object(platforms, "_opencli_reads", return_value=["search", "subtitle"]), \
                 mock.patch.object(platforms.subprocess, "run", return_value=done) as run:
             result = platforms.execute("bilibili", "read", {"target": BL_P2}, "opencli", media_blocked=True)
@@ -462,6 +500,13 @@ class GuideTest(unittest.TestCase):
                     result = cli(name, "normalize", "--action", "read", "--target", target, "--via", "manual",
                                  data=material)
                     self.assertEqual(result["status"], "ok")
+                    digest = cli(name, "normalize", "--action", "read", "--target", target, "--via", "manual",
+                                 "--for-digest", data=material)
+                    self.assertEqual(digest["blocks"], [{"number": 1, "text": "今天对比三种轴体 先看触发压力"}])
+                    self.assertEqual(digest["url"], route["steps"][0]["open"])
+                    self.assertNotIn("SECRET", json.dumps(digest))
+                    cli(name, "normalize", "--action", "search", "--query", "键盘", "--via", "manual",
+                        "--for-digest", data={"empty": True}, fail=True)
                     empty = cli(name, "normalize", "--action", "search", "--query", "机械键盘", "--via",
                                 "host.websearch", data={"empty": True})
                     self.assertEqual(empty["status"], "empty")
