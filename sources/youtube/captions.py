@@ -1,5 +1,7 @@
 """Optional, explicit YouTube text-track read. No browser, account or persistent cache."""
 
+import json
+import re
 from importlib.metadata import PackageNotFoundError, version
 from urllib.parse import parse_qs, urlsplit
 
@@ -13,6 +15,20 @@ def available():
 
 class _Stopped(Exception):
     pass
+
+
+def _check_player(player, video_id):
+    """A successful HTTP response may already be a sign-in or verification wall."""
+    status = player.get("playabilityStatus", {})
+    if status.get("status") == "LOGIN_REQUIRED":
+        reason = str(status.get("reason", "")).lower()
+        raise _Stopped("CAPTCHA" if "bot" in reason or "captcha" in reason else "NEED_LOGIN")
+    if status.get("status") == "ERROR" and status.get("reason") == "Video unavailable":
+        raise _Stopped("NOT_FOUND")
+    if status.get("status") not in (None, "OK"):
+        raise _Stopped("ACCESS_RESTRICTED")
+    if player.get("videoDetails", {}).get("videoId", video_id) != video_id:
+        raise _Stopped("BAD_INPUT")
 
 
 class _TextClient:
@@ -48,7 +64,9 @@ class _TextClient:
             status = response.status_code
             if status == 429:
                 raise _Stopped("RATE_LIMITED")
-            if status in (401, 403) or 300 <= status < 400:
+            if status == 401:
+                raise _Stopped("NEED_LOGIN")
+            if status == 403 or 300 <= status < 400:
                 raise _Stopped("ACCESS_RESTRICTED")
             if status != 200:
                 raise _Stopped("NOT_FOUND" if status == 404 else "TOOL_ERROR")
@@ -60,8 +78,17 @@ class _TextClient:
                 data.extend(block)
                 if len(data) > 4_000_000:
                     raise _Stopped("TOOL_ERROR")
-            if b'action="https://consent.youtube.com/' in data or b'class="g-recaptcha"' in data:
+            if b'class="g-recaptcha"' in data:
+                raise _Stopped("CAPTCHA")
+            if b'action="https://consent.youtube.com/' in data:
                 raise _Stopped("ACCESS_RESTRICTED")
+            if parsed.path == "/watch":
+                match = re.search(rb'\bytInitialPlayerResponse\s*=\s*', data)
+                if match:
+                    player, _ = json.JSONDecoder().raw_decode(data[match.end():].decode("utf-8"))
+                    _check_player(player, self.video_id)
+            elif parsed.path == "/youtubei/v1/player":
+                _check_player(json.loads(data), self.video_id)
             # The library needs just status, text and json. Never follow consent flows.
             response._content = bytes(data)
             return response

@@ -410,15 +410,15 @@ def execute(source, action, params, via, *, allow_metered=False, media_blocked=F
     """Run a registered reader or adapter-generated argv, never a command supplied on stdin."""
     selected = next((s for s in routes(source, action, params) if s["via"] == via), None)
     module = adapter(source)
+    reader = getattr(module, "OPTIONAL_READERS", {}).get(via)
     if copy_mode is not None:
-        if (action != "read" or not selected or via != getattr(module, "CAPTION_READER", None)
+        if (action != "read" or not selected or not reader or not getattr(module, "CAPTION_READER", None)
                 or copy_mode not in ("plain", "timed")):
             raise ValueError("此路径不支持复制字幕")
         if sys.platform != "darwin" or not os.path.isfile("/usr/bin/pbcopy"):
             raise ValueError("复制字幕需要 macOS 的 pbcopy")
     if selected and via in getattr(module, "REQUIRES_MEDIA_BLOCK", ()) and not media_blocked:
         return normalize(source, action, params, via, {"error": "POLICY_DENIED"})
-    reader = getattr(module, "OPTIONAL_READERS", {}).get(via)
     if selected and reader:
         try:
             data = reader.fetch(selected["open"])

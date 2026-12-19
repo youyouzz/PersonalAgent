@@ -1,31 +1,33 @@
-"""YouTube title search and existing captions, supplied or explicitly fetched as text.
-
-Checked against the local OpenCLI 2.1.0 package. `youtube transcript` loads the watch page,
-selects a caption track through the player and calls playVideo(). `youtube search` and
-`youtube video` first open the YouTube home page, which can autoplay previews and ads, and
-search then opens the results page. None of them is routed. The optional reader stops when
-timed text requires an account or a player token. See hosts.md next to this file.
-"""
+"""YouTube title search and existing captions. Never route through a playback command."""
 
 import re
 
-from core import content, video
+from core import content, opencli_text, video
 from sources.youtube import captions
 
 SOURCE = "youtube"
 ACTIONS = video.ACTIONS
 SCOPE = video.SCOPE
 CAPTION_READER = "youtube-transcript-api"
-OPTIONAL_READERS = {CAPTION_READER: captions}
+OPTIONAL_READERS = {
+    "opencli-panel": opencli_text.Reader(SOURCE, "visible.mjs"),
+    "opencli-text": opencli_text.Reader(SOURCE, "session.mjs"),
+    CAPTION_READER: captions,
+}
 VIAS = {"search": ("host.websearch",), "read": ("manual", *OPTIONAL_READERS)}
 # Parsing also takes search results the user pasted.
 READERS = {"search": VIAS["search"] + ("manual",), "read": VIAS["read"]}
-# Static facts for core.describe. The optional reader needs network access and its pinned package.
 DESCRIBE = {
     "target": "11 位视频 ID，或 watch、youtu.be、shorts、live、embed 链接",
     "example": {"search": {"query": "keyboard switch comparison"}, "read": {"target": "TestVideo01"}},
-    "paths": {CAPTION_READER: {"login": "may_wall", "account": "none",
-                               "note": "可选依赖，不启动浏览器。遇到同意页、登录或播放器令牌要求就停止"}},
+    "paths": {
+        "opencli-panel": {"login": "none", "account": "browser",
+                          "note": "仅在获准后读取当前标签已展开的文字稿。不要在浏览器打开或刷新页面。"},
+        "opencli-text": {"login": "may_wall", "account": "browser",
+                         "note": "仅在获准后借用 YouTube 会话读取已有字幕。不要在浏览器打开播放页。"},
+        CAPTION_READER: {"login": "may_wall", "account": "none",
+                         "note": "用可选文本读取器匿名读取已有字幕。不要在浏览器打开或播放。"},
+    },
     "about": {"search": "只看结果列表，不打开 YouTube 页面"},
 }
 TITLE_SUFFIXES = (" - YouTube",)
@@ -63,13 +65,15 @@ def resolve(value):
 
 
 def routes(action, params):
-    """No browser navigation. An explicit opt-in enables the optional HTTP text reader."""
+    """Select one explicitly authorized reader. Never navigate to a watch page."""
     p = video.check(action, params, resolve)
     if action == "search":
         return [video.search_route("youtube.com", "YouTube ", p)]
-    return [video.manual_route(p["target"]),
-            {"via": CAPTION_READER, "open": p["target"]["url"],
-             "instruction": "仅用可选文本读取器取得已有字幕。不要在浏览器打开或播放。需登录、验证或播放器令牌时停止。"}]
+    return [video.manual_route(p["target"])] + [
+        {"via": via, "open": p["target"]["url"],
+         "instruction": DESCRIBE["paths"][via]["note"] + "需登录、验证或播放器令牌时停止，不切换路径。"}
+        for via in OPTIONAL_READERS
+    ]
 
 
 def parse(action, params, data, via):

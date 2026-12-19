@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from core import platforms
 from sources.bilibili import captions as bilibili
-from sources.youtube.captions import _TextClient, _Stopped, available, fetch
+from sources.youtube.adapter import OPTIONAL_READERS as youtube_readers
+from sources.youtube.captions import _TextClient, _Stopped, _check_player, available, fetch
 sys.path.pop(0)
 
 VIDEO = "Abcdefghi12"
@@ -48,6 +49,8 @@ class CaptionGuardTest(unittest.TestCase):
 
     def test_digest_runs_once_without_clipboard_or_fallback_on_both_platforms(self):
         for source, via, target in (("youtube", "youtube-transcript-api", WATCH),
+                                    ("youtube", "opencli-text", WATCH),
+                                    ("youtube", "opencli-panel", WATCH),
                                     ("bilibili", "opencli-text", "https://www.bilibili.com/video/BV1234567890/")):
             args = ["run", "--action", "read", "--target", target, "--via", via, "--for-digest"]
             reader = platforms.adapter(source).OPTIONAL_READERS[via]
@@ -127,17 +130,65 @@ class CaptionGuardTest(unittest.TestCase):
                 platforms.execute("bilibili", "read", target, "opencli-text", copy_mode="timed")
 
     @unittest.skipUnless(shutil.which("node"), "optional Node.js reader")
-    def test_bilibili_text_requests_in_mock_tab(self):
+    def test_text_requests_in_mock_tab(self):
         version = subprocess.check_output(["node", "-v"], text=True, timeout=5)
         if int(version.lstrip("v").split(".")[0]) < 20:
             self.skipTest("OpenCLI requires Node.js 20 or later")
-        subprocess.run(["node", str(ROOT / "tests/bilibili_captions.mjs")], check=True, timeout=15)
+        for test in ("bilibili_captions.mjs", "youtube_panel.mjs"):
+            with self.subTest(test=test):
+                subprocess.run(["node", str(ROOT / "tests" / test)], check=True, timeout=15)
+
+    def test_youtube_session_is_explicit_and_uses_only_the_canonical_id(self):
+        params = {"target": "https://youtu.be/" + VIDEO + "?si=SECRET"}
+        with patch("core.opencli_text.runtime", return_value=("node", ROOT)), \
+                patch("sources.youtube.captions.fetch", side_effect=AssertionError("anonymous retry")), \
+                patch.object(subprocess, "run") as run:
+            plan = platforms.plan("youtube", "read", params, ["opencli-text"], local=True)
+            self.assertEqual([step["via"] for step in plan["steps"]], ["opencli-text"])
+            self.assertFalse(platforms.plan("youtube", "read", params, [])["steps"])
+            run.assert_not_called()
+            run.return_value = Mock(returncode=0, stdout=b'{"error":"CAPTCHA"}')
+            result = platforms.execute("youtube", "read", params, "opencli-text")
+            self.assertEqual((result["status"], result["error"]), ("blocked", {"code": "CAPTCHA"}))
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0][-1], VIDEO)
+            self.assertNotIn("SECRET", str(run.call_args) + str(result))
+            platforms.validate_result(result)
+
+    def test_youtube_incomplete_cues_are_flagged_and_cannot_be_copied(self):
+        payload = {"url": WATCH, "track": "uploaded", "lang": "en", "truncated": True,
+                   "subtitles": [{"start": 1, "end": 2, "text": "partial"}]}
+        with patch.object(youtube_readers["opencli-text"], "fetch", return_value=payload), \
+                patch.object(sys, "platform", "darwin"), \
+                patch("os.path.isfile", return_value=True), patch.object(subprocess, "run") as copy:
+            args = ("youtube", "read", {"target": VIDEO}, "opencli-text")
+            result = platforms.execute(*args)
+            self.assertIn("full_text", result["missing"])
+            self.assertEqual(result["status"], "partial")
+            with self.assertRaises(ValueError):
+                platforms.execute(*args, copy_mode="plain")
+            copy.assert_not_called()
+            payload["truncated"] = False
+            self.assertEqual(platforms.execute(*args, copy_mode="plain")["copied"], 1)
+            self.assertEqual(copy.call_args.kwargs["input"], b"partial")
+
+    def test_visible_panel_without_end_times_allows_plain_copy_only(self):
+        args = ("youtube", "read", {"target": VIDEO}, "opencli-panel")
+        data = {"url": WATCH, "subtitles": [{"start": 4, "text": "caption"}], "track": "unknown"}
+        with patch.object(youtube_readers["opencli-panel"], "fetch", return_value=data), \
+                patch.object(sys, "platform", "darwin"), \
+                patch("os.path.isfile", return_value=True), patch.object(subprocess, "run") as copy:
+            with self.assertRaises(ValueError):
+                platforms.execute(*args, copy_mode="timed")
+            copy.assert_not_called()
+            self.assertEqual(platforms.execute(*args, copy_mode="plain")["copied"], 1)
+            self.assertEqual(copy.call_args.kwargs["input"], b"caption")
 
     def test_bilibili_text_reader_uses_canonical_part_and_no_fallback(self):
         url = "https://www.bilibili.com/video/BV1234567890/?p=2"
         params = {"target": url + "&vd_source=SECRET"}
         track = {"track": "auto", "lang": "ai-zh", "subtitles": [{"start": 1, "end": 3, "text": "字幕"}]}
-        with patch.object(bilibili, "_runtime", return_value=("node", ROOT)), \
+        with patch("core.opencli_text.runtime", return_value=("node", ROOT)), \
                 patch.object(subprocess, "run", return_value=Mock(returncode=0, stdout=json.dumps(track).encode())) as run:
             result = platforms.execute("bilibili", "read", params, "opencli-text")
         self.assertEqual(run.call_count, 1)
@@ -198,6 +249,17 @@ class CaptionGuardTest(unittest.TestCase):
             self.assertTrue(session.request.call_args.kwargs["stream"])
             response.iter_content.assert_not_called()
 
+    def test_youtube_distinguishes_verification_login_and_unavailable(self):
+        for status, reason, code in [
+            ("LOGIN_REQUIRED", "Sign in to confirm you’re not a bot", "CAPTCHA"),
+            ("LOGIN_REQUIRED", "Sign in to continue", "NEED_LOGIN"),
+            ("UNPLAYABLE", "Restricted", "ACCESS_RESTRICTED"),
+            ("ERROR", "Video unavailable", "NOT_FOUND"),
+        ]:
+            with self.subTest(reason=reason), self.assertRaises(_Stopped) as exc:
+                _check_player({"playabilityStatus": {"status": status, "reason": reason}}, VIDEO)
+            self.assertEqual(exc.exception.args, (code,))
+
     @unittest.skipUnless(available(), "optional caption reader")
     def test_pinned_reader_with_text_responses_and_no_network(self):
         import requests
@@ -218,6 +280,13 @@ class CaptionGuardTest(unittest.TestCase):
 
         def page():
             return reply('{"INNERTUBE_API_KEY":"sample"}', "text/html")
+
+        blocked = json.dumps({"playabilityStatus": {"status": "LOGIN_REQUIRED", "reason": "not a bot SECRET"}})
+        for responses in ([reply('var ytInitialPlayerResponse = ' + blocked + ';</script>', "text/html")],
+                          [page(), reply(blocked, "application/json")]):
+            with patch.object(requests.Session, "request", side_effect=responses) as get:
+                self.assertEqual(fetch(WATCH), {"error": "CAPTCHA"})
+                self.assertEqual(get.call_count, len(responses))
 
         xml = '<transcript><text start="2.3" dur="1.2">test line</text></transcript>'
         with patch.object(requests.Session, "request", side_effect=[

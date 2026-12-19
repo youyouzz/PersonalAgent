@@ -95,7 +95,7 @@ rg -l -F -g '*.md' -- '人体工学椅' "$library/购物"
 - 用 `source <平台> describe --action <动作>` 查参数和示例。`paths` 按路径列出执行者、登录要求、额度消耗、可读部分和局限。`local` 的 `true` 表示本机依赖检查通过，`false` 表示确定缺少依赖，`null` 表示无法判断。登录、权限和剩余额度仍需宿主确认。
 - 生成本机步骤时给 `route` 或购物 `plan` 加 `--local`。它只从 `--have` 声明的已授权路径中排除确定不可用的选项，原因见 `preflight`。例如缺少淘宝 SKU 命令时，声明了浏览器才会保留浏览器。为其他机器生成计划时可省略 `--local`。`describe`、`doctor` 和计划命令都不会访问平台。
 - 电商来源和知乎支持用 `run --via opencli` 或 `run --via zhihu-cli` 显式执行相应只读动作。知乎 CLI 会识别 macOS 和 Linux 上的官方安装目录，可用 `PERSONAL_AGENT_ZHIHU_CLI` 指定其他绝对路径。调用可能消耗额度，另需 `--allow-metered`。浏览器和 MCP 由宿主操作。小红书沿用[自己的接入流程](sources/xiaohongshu/hosts.md)。
-- 视频标题优先用宿主 WebSearch。获准使用已连接的浏览器会话后，[B 站](sources/bilibili/hosts.md) 可用 `--via opencli-text` 直接读官方元数据和已有字幕，跳过首页和播放页。原有 `--via opencli` 会打开首页，只有宿主已阻止媒体请求时才可声明 `--media-blocked`。YouTube 用可选的独立文本读取器。两者都支持直接整理给定字幕。
+- 视频标题优先用宿主 WebSearch。获准使用对应平台的浏览器会话后，[B 站](sources/bilibili/hosts.md) 和 [YouTube](sources/youtube/hosts.md) 可用 `--via opencli-text` 直接读官方已有字幕，不打开首页或播放页。B 站原有 `--via opencli` 会打开首页，只有宿主已阻止媒体请求时才可声明 `--media-blocked`。YouTube 也支持单独选用匿名文本读取器。两者都支持直接整理给定字幕。
 - 视频总结在 `run` 或 `normalize` 的 `--action read` 后加 `--for-digest`，把所选字幕轨的全部可用文本按编号交给当前助手。命令只准备材料，助手读完后跨段合并观点，默认不输出时间线。两边的文本读取器都可在明确要求时用 `--copy` 或 `--copy timed` 写入 macOS 剪贴板。
 - 现成工具输出交给平台的 `normalize`，按顺序把回执数组交给购物技能的 `prepare`。宿主对照证据核实具体规格、价格条件和评论归属，再运行 `compare`。仅用户给材料时可以直接整理成商品事实，不需要安装外部 CLI。
 - 登录、验证、额度、限流或平台限制会阻止继续访问该来源。空返回、读取不完整、明确没有匹配分别报告。离线回放验证接口和判断规则，不能保证线上页面或账号可用。

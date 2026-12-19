@@ -395,7 +395,8 @@ def caption_lines(rows, *, timed):
 
     lines = []
     for start, end, text in subtitle_rows(rows):
-        if start is None or end is None or end < start or not isinstance(text, str):
+        if (not isinstance(text, str) or (timed and (start is None or end is None))
+                or (end is not None and end < start)):
             raise ValueError("字幕条目不完整，未复制")
         line = clean(text)
         if line:

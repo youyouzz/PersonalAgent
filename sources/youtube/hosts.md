@@ -7,11 +7,15 @@
 | 动作 | 参数 | 路径 | 条目 `scope` |
 |---|---|---|---|
 | `search` | `query` 2–100 字，`limit` 1–20，默认 10 | `host.websearch` | `summary` |
-| `read` | `target` | `manual` 或按需 `youtube-transcript-api` | `body` |
+| `read` | `target` | `manual`、`opencli-panel`、`opencli-text` 或 `youtube-transcript-api` | `body` |
 
 - **`host.websearch`**：宿主自带的网页搜索，查询词为 `site:youtube.com 关键词`。只看结果列表里的标题、链接、摘要和日期，不打开 YouTube 页面。
 - **`manual`**：用户提供或已有的字幕，包括 SRT、WebVTT、逐条字幕，以及从文字稿面板复制的带时间文本。
-- **`youtube-transcript-api`** 用[可选读取器](captions.py)取单条公开视频已有的字幕。无授权或只整理材料时不用。读不到字幕就说明缺口，不转写，不下载音视频。
+- **`opencli-panel`** 需获准只读当前标签已展开的官方文字稿。核对视频编号，不导航、不联网、不操作播放器。标签不符返回 `BAD_INPUT`，面板无可读文字返回 `NO_CONTENT`。
+- **`opencli-text`** 需获准借用当前 YouTube 会话。在临时标签打开目标的 oEmbed JSON，限制请求范围，将视频 HTML 作为文本解析，只取同一视频列出的官方字幕。完成后关闭临时页，不导出 Cookie 或字幕地址。
+- **`youtube-transcript-api`** 用[独立读取器](captions.py)匿名获取公开视频的已有字幕。
+
+每次只用一条获准路径。遇到登录、验证、限流、访问限制或播放器令牌要求就停止，不自动切换工具或账号。未读到字幕不代表视频没有字幕。
 
 ## 2. 目标链接
 
@@ -22,30 +26,43 @@
 
 ## 3. 命令
 
-在仓库根目录运行：
+在仓库根目录运行以下命令。
 
 ```bash
 python3 -B agent.py source youtube route --action search --query 'mechanical keyboard switch comparison' --have host.websearch
-python3 -B agent.py source youtube route --action read --target 'https://youtu.be/TestVideo01?si=x' --have manual
+python3 -B agent.py source youtube route --action read --target 'https://youtu.be/TestVideo01?si=x' --have manual --local
 python3 -B agent.py source youtube normalize --action read --target TestVideo01 --via manual < subtitles.json
 ```
 
-### 按需读取公开字幕
+### 使用已连接的浏览器
 
-`python3 -B agent.py source youtube doctor` 只检查当前 Python 环境中是否装有核对过的 [youtube-transcript-api 1.2.6](https://pypi.org/project/youtube-transcript-api/1.2.6/)。未安装时执行会返回 `TOOL_UNAVAILABLE`。当前环境缺少依赖时，可用下列第二条命令复用已缓存的 Python 3.12 环境。可先以相同环境执行 `doctor`。按环境选一条读取命令，不重复请求。目标来自用户给的链接或已选定的搜索结果。
+需要 Node.js、`@jackwener/opencli@2.1.0` 和已连接的扩展。`--local` 只查本机依赖，`opencli daemon status` 的 `extensionConnected` 只表示扩展连接状态。将 `video` 设为目标链接或编号，`via` 设为获准路径。
+
+```sh
+python3 -B agent.py source youtube describe --action read
+python3 -B agent.py source youtube route --action read --target "$video" --have "$via" --local
+python3 -B agent.py source youtube run --action read --target "$video" --via "$via" --for-digest
+```
+
+- `opencli-text` 优先选择中文或英文的非自动生成轨道，保留字幕地址上的全部参数。
+- `opencli-panel` 只读当前轨道。面板有筛选、续页、解析缺口或无法核对总行数时，`missing` 含 `full_text`。只有起始时间时不支持 `--copy timed`。
+
+### 匿名读取公开字幕
+
+`python3 -B agent.py source youtube doctor` 可检查当前 Python 环境中是否装有核对过的 [youtube-transcript-api 1.2.6](https://pypi.org/project/youtube-transcript-api/1.2.6/)。未安装时执行会返回 `TOOL_UNAVAILABLE`。当前环境缺少依赖时，可用下列第二条命令复用已缓存的 Python 3.12 环境。可先以相同环境执行 `doctor`。按环境选一条读取命令，不重复请求。目标来自用户给的链接或已选定的搜索结果。
 
 ```sh
 python3 -B agent.py source youtube run --action read --via youtube-transcript-api --target "$video" --for-digest
 uv run --offline --no-project --python 3.12 --with youtube-transcript-api==1.2.6 python -B agent.py source youtube run --action read --via youtube-transcript-api --target "$video" --for-digest
 ```
 
-`--offline` 仅限制 uv 解析依赖，实际请求字幕仍需联网。首次安装可选依赖前确认已获授权。读取器不启动浏览器。只允许同一视频在 www.youtube.com 上的页面 HTML、元数据 JSON、已有字幕三次有序请求，每次响应不超过 4 MB。不运行页面脚本，不请求媒体、图片或广告资源。优先选中文或英文字幕，没有时用其他已有轨道并注明语言。遇到重定向、同意页、登录、访问限制或播放器令牌要求就停止。未读到不等于没有字幕。
+`--offline` 仅限制 uv 解析依赖，实际请求字幕仍需联网。首次安装可选依赖前确认已获授权。读取器不启动浏览器。只允许同一视频在 www.youtube.com 上的页面 HTML、元数据 JSON、已有字幕三次有序请求，每次响应不超过 4 MB。不运行页面脚本，不请求媒体、图片或广告资源。优先选中文或英文字幕，没有时用其他已有轨道并注明语言。遇到重定向或同意页也会停止。
 
 ### 给助手准备全文
 
 总结时给 `run --action read` 或 `normalize --action read` 加 `--for-digest`。收到字幕时返回 `video-digest-input/1`，包含来源、语言、字幕类型、缺项、较长停顿数和全部编号文本块。无正文时保留原始失败回执。一次读取后按 `block_count` 核对所有块，依照 [video-digest](../../skills/video-digest/SKILL.md) 跨块归纳。长视频可用 `run … --for-digest paged` 一次查询，在同一进程逐块读取。命令本身不调用模型。需要查时间时可直接使用常规回执。全文材料与剪贴板输出不能同时指定。
 
-用户明确要求在 macOS 上复制全文时，给 `run --action read --via youtube-transcript-api` 加 `--copy`（纯文本）或 `--copy timed`（每行含起止时间）。只复制当前轨的全部有效行，保留重复句，按下文规则脱敏。读取受阻、内容为空或材料截断时不写剪贴板。
+用户明确要求在 macOS 上复制全文时，给所选读取器的 `run --action read` 加 `--copy`（纯文本）或 `--copy timed`（每行含起止时间）。只复制当前轨的全部有效行，保留重复句，按下文规则脱敏。读取受阻、内容为空或材料截断时不写剪贴板。
 
 ## 4. 交回给 normalize 的内容
 
@@ -100,8 +117,8 @@ uv run --offline --no-project --python 3.12 --with youtube-transcript-api==1.2.6
 - `youtube transcript` 会打开 watch 播放页，通过播放器选择字幕轨，并调用 `playVideo()`，会加载并播放视频。
 - `youtube search` 和 `youtube video` 会先打开 YouTube 首页，搜索还会打开结果页。首页和结果页可能自动播放预览或广告，无法确认不加载视频。
 - 从外部材料接收带签名的字幕地址，或在字幕需要播放器令牌时尝试启动播放器。
-- 用宿主浏览器打开播放页去读文字稿面板，以及下载器类工具。
+- 为读取文字稿主动打开播放页、触发播放或使用下载器。仅可按上面的 `opencli-panel` 规则读取用户已经展开的面板。
 
 ## 7. 核对范围
 
-2026-12-19 阅读了本机 OpenCLI 2.1.0 的 `clis/youtube/transcript.js`、`search.js`、`video.js`、`utils.js` 和浏览器预加载逻辑。另用真实的可选库和模拟 HTTP 响应跑通了字幕读取、分段和受阻流程。随后用一个公开搜索结果做无账号复核，收到页面 HTML 和元数据 JSON 后返回 `ACCESS_RESTRICTED`，按规则停止。没有取得线上字幕，没有请求音视频。
+离线测试覆盖了三种读取路径的模拟响应。2026-12-19 的线上核对中，匿名请求遇到真人验证，已登录会话读到了轨道列表，但字幕要求播放器令牌。已展开面板的读取未能匹配目标标签。尚未验证线上全文读取成功。
