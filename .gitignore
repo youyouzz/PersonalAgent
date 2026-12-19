@@ -41,6 +41,7 @@ config.local.*
 .idea/
 
 # Personal records and real screenshots never belong in the repo.
+/P-LifeLibrary
 screenshots/
 Screenshot*
 屏幕截图*

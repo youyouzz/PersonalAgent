@@ -3,7 +3,7 @@
   "knowledge_bases": {
     "life-library": {
       "description": "P-LifeLibrary，用户长期积累的购物、生活、健康和数码经验",
-      "default_path": "../P-LifeLibrary",
+      "default_path": "./P-LifeLibrary",
       "env": "PERSONAL_AGENT_LIFE_LIBRARY",
       "guide": "README.md",
       "mode": "read-only"

@@ -39,12 +39,20 @@ python3 -B agent.py skill xhs-rent rank --today 2026-12-18 --budget 5600 < tests
 
 [P-LifeLibrary 的查询规则](AGENTS.md#个人生活知识库)适用于选购、生活决策和个人经验回顾。知识库在仓库外独立维护，保存长期笔记。指定任务的跟踪进度仍从[个人记录](#个人记录)读取，现价和库存另向平台核实。
 
-`python3 -B agent.py list` 在 `knowledge_bases.life-library` 下列出配置，不访问个人文件。助手需要有库目录的读取权限。默认使用仓库的同级目录 `P-LifeLibrary`，也可在助手的环境中将 `PERSONAL_AGENT_LIFE_LIBRARY` 设为其他绝对路径。
+`python3 -B agent.py list` 在 `knowledge_bases.life-library` 下列出配置，不访问个人文件。默认入口是仓库根目录下的软链接 `./P-LifeLibrary`。助手需要有原库的读取权限。设置环境变量 `PERSONAL_AGENT_LIFE_LIBRARY` 可优先使用指定的绝对路径。
+
+Git 忽略这个软链接。新克隆仓库后，如果原库与仓库在同一父目录下，在仓库根目录运行以下命令即可创建入口。通过软链接编辑文件会直接修改原库。
+
+```sh
+if [ -f ../P-LifeLibrary/README.md ] && [ ! -e ./P-LifeLibrary ] && [ ! -L ./P-LifeLibrary ]; then
+  ln -s ../P-LifeLibrary ./P-LifeLibrary
+fi
+```
 
 助手先读库内导航，再用本地文件搜索定位相关笔记。以查找人体工学椅为例，在仓库根目录用 `rg` 只列出匹配的文件名。
 
 ```sh
-library="${PERSONAL_AGENT_LIFE_LIBRARY:-../P-LifeLibrary}"
+library="${PERSONAL_AGENT_LIFE_LIBRARY:-./P-LifeLibrary}"
 cat "$library/README.md"
 rg -l -F -g '*.md' -- '人体工学椅' "$library/购物"
 ```
