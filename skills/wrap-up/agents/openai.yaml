@@ -1,0 +1,3 @@
+interface:
+  display_name: "对话收尾"
+  short_description: "提炼本轮决定、理由和待办，生成可直接交给下一次对话的摘要"

@@ -34,26 +34,97 @@
       "guide": "hosts.md",
       "actions": ["search", "detail"]
     },
+    "1688": {
+      "description": "按需查批发商品与详情，核对所选规格、起批量、阶梯价和交付成本",
+      "entry": "adapter.py",
+      "guide": "hosts.md",
+      "actions": ["search", "detail"]
+    },
     "zhihu": {
       "description": "通过知乎官方 CLI 或 MCP 搜索，读取问题下的回答摘要和可访问的原文",
       "entry": "adapter.py",
       "guide": "hosts.md",
       "actions": ["search", "answers", "read"]
+    },
+    "reddit": {
+      "description": "按关键词查 Reddit 公开讨论，区分帖子原文和评论样本",
+      "entry": "adapter.py",
+      "guide": "hosts.md",
+      "actions": ["search", "read"]
+    },
+    "x": {
+      "description": "按关键词查 X 公开讨论，核对原帖和转述的出处",
+      "entry": "adapter.py",
+      "guide": "hosts.md",
+      "actions": ["search", "read"]
+    },
+    "bilibili": {
+      "description": "B 站标题检索和已有字幕，区分分 P、字幕类型和时间戳",
+      "entry": "adapter.py",
+      "guide": "hosts.md",
+      "actions": ["search", "read"]
+    },
+    "youtube": {
+      "description": "YouTube 标题检索和已有字幕，按视频编号核对来源和时间戳",
+      "entry": "adapter.py",
+      "guide": "hosts.md",
+      "actions": ["search", "read"]
     }
   },
   "skills": {
     "shopping": {
-      "description": "默认比较淘宝／天猫和拼多多的同款到手价，核实材质、参数、差评与追评，按需查闲鱼或跟踪价格",
+      "description": "默认比较淘宝／天猫和拼多多，按需查 1688、闲鱼和海外反馈，跟踪价格及用户明确的取舍",
       "entry": "scripts/shop.py",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
-      "sources": ["taobao", "pinduoduo", "xianyu", "zhihu", "xiaohongshu"]
+      "sources": ["taobao", "pinduoduo", "xianyu", "1688", "zhihu", "xiaohongshu", "reddit", "x"]
     },
     "xhs-rent": {
-      "description": "默认只找业主本人出租的线索，按需记录费用和个人跟进，明确接受时另列租客引荐",
+      "description": "从片区确认小区和别名，再找业主本人出租的线索，按需跟踪、看房、核对合同和交接",
       "entry": "scripts/search.py",
       "guide": "SKILL.md",
       "sources": ["xiaohongshu"]
+    },
+    "collect": {
+      "description": "把链接、摘录或截图整理成有出处的笔记，对照已有收藏，明确要求后才更新知识库",
+      "entry": "SKILL.md",
+      "guide": "SKILL.md",
+      "knowledge_bases": ["life-library"],
+      "sources": ["zhihu", "xiaohongshu", "taobao", "pinduoduo", "xianyu", "1688", "reddit", "x", "bilibili", "youtube"]
+    },
+    "investigate": {
+      "description": "核查具体说法、找反例和风险，区分独立证据与同源转载，说明结论适用条件",
+      "entry": "SKILL.md",
+      "guide": "SKILL.md",
+      "knowledge_bases": ["life-library"],
+      "sources": ["zhihu", "xiaohongshu", "taobao", "pinduoduo", "xianyu", "1688", "reddit", "x", "bilibili", "youtube"]
+    },
+    "wrap-up": {
+      "description": "为下次对话提炼决定、理由和待办，区分临时交接、任务进度、项目决定和长期经验",
+      "entry": "SKILL.md",
+      "guide": "SKILL.md",
+      "knowledge_bases": ["life-library"],
+      "sources": []
+    },
+    "library-maintenance": {
+      "description": "只读检查个人知识库的断链、重复、导航遗漏和可能过时的资料，按需给出修订预览",
+      "entry": "scripts/audit.py",
+      "guide": "SKILL.md",
+      "knowledge_bases": ["life-library"],
+      "sources": []
+    },
+    "travel": {
+      "description": "规划行程，核实开放和预约条件、交通衔接、费用及备选安排",
+      "entry": "SKILL.md",
+      "guide": "SKILL.md",
+      "knowledge_bases": ["life-library"],
+      "sources": ["xiaohongshu", "zhihu", "reddit", "x"]
+    },
+    "video-digest": {
+      "description": "检索 B 站和 YouTube 视频标题，依据已有字幕按时间整理要点，不下载音视频",
+      "entry": "SKILL.md",
+      "guide": "SKILL.md",
+      "sources": ["bilibili", "youtube"]
     }
   }
 }

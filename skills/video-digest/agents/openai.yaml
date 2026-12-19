@@ -1,0 +1,3 @@
+interface:
+  display_name: "视频字幕摘要"
+  short_description: "按标题检索哔哩哔哩和 YouTube 视频，读取已有字幕，按时间整理要点"

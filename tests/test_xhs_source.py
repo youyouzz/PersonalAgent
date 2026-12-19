@@ -32,6 +32,8 @@ KEY = "xiaohongshu:note:" + NOTE
 TOKEN = "ABfake+0/000000="
 SIGNED = f"https://www.xiaohongshu.com/explore/{NOTE}?xsec_token={TOKEN}&xsec_source=pc_search"
 QUERY = "大冲新城花园 房东直租"
+AUTHOR = "d" * 24
+VISITOR = "c" * 24
 PLAN = {
     "schema": "source-result/1", "source": "xiaohongshu", "action": "read",
     "via": ["host.browser"], "status": "partial",
@@ -63,6 +65,19 @@ def item(excerpt="作者自称业主出租", **changes):
              "excerpt": excerpt}
     value.update(changes)
     return value
+
+
+def comment(text, user=VISITOR, *, reply=False, time="昨天 21:03"):
+    """One row of `opencli xiaohongshu comments -f json`. Every row shares one nickname."""
+    profile = "https://www.xiaohongshu.com/user/profile/" + user if user else ""
+    return {"author": "房东小王", "userId": user, "profileUrl": profile, "text": text,
+            "likes": 0, "time": time, "is_reply": reply, "reply_to": "路人" if reply else "",
+            "images": []}
+
+
+def printed(*rows):
+    """OpenCLI 2.1.0 prints {"ok": true, "data": rows} with exit code 0 and ranks every row."""
+    return {"ok": True, "data": [dict(row, rank=i + 1) for i, row in enumerate(rows)]}
 
 
 def valid(data):
@@ -370,12 +385,16 @@ class NormalizeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             build(self.material({"via": "opencli", "result": "failed", "code": "TIMEOUT",
                                  "parts": ["body"]}))
-        none_yet = build(self.material({"via": "opencli", "result": "ok",
+        none_yet = build(self.material({"via": "host.browser", "result": "ok",
                                         "parts": ["author_replies"]}, need=["author_replies"]))
         self.assertEqual((none_yet["status"], none_yet["items"]), ("empty", []))
         cut = build(self.material({"via": "opencli", "result": "partial"},
                                   need=["author_replies"]))
         self.assertEqual((cut["status"], cut["missing"]), ("partial", ["author_replies"]))
+        for via in ("opencli", "agent-reach"):
+            with self.subTest(via=via), self.assertRaisesRegex(ValueError, "author_replies"):
+                build(self.material({"via": via, "result": "ok", "parts": ["author_replies"]},
+                                    need=["author_replies"]))
 
     def test_search_cards_are_keyed_and_deduplicated(self):
         out = build({"action": "search", "query": QUERY, "observed_at": SEEN, "attempts": [
@@ -645,27 +664,84 @@ class OpenCliTest(unittest.TestCase):
                      "attempts": [attempt]})
         self.assertEqual(out["missing"], ["author_replies", "images", "share_link"])
 
+    def read(self, *attempts, need):
+        return build({"action": "read", "url": SIGNED, "observed_at": SEEN, "need": need,
+                      "attempts": list(attempts)})
+
     def test_comments_keep_only_the_authors_replies(self):
-        author_id = "d" * 24
-        rows = [{"rank": 1, "author": "房东小王", "userId": "c" * 24, "text": "还在吗", "time": "昨天 20:00",
-                 "is_reply": False, "reply_to": ""},
-                {"rank": 1, "author": "房东小王", "userId": author_id, "text": "在的，原业主可以另签",
-                 "time": "昨天 21:03", "is_reply": True, "reply_to": "路人"}]
-        attempt = self.run_cli("comments", rows, excerpts=["原业主可以另签"], author_id=author_id)
-        self.assertEqual((attempt["result"], attempt["parts"]), ("ok", ["author_replies"]))
+        rows = printed(comment("还在吗", time="昨天 20:00"),
+                       comment("在的，原业主可以另签", AUTHOR, reply=True))
+        attempt = self.run_cli("comments", rows, excerpts=["原业主可以另签"], author_id=AUTHOR)
         self.assertEqual(attempt["items"], [{"scope": "author_reply", "excerpt": "原业主可以另签",
                                              "source_time": "2026-12-17"}])
-        self.assertNotIn("房东小王", json.dumps(attempt, ensure_ascii=False))
-        self.assertNotIn(author_id, json.dumps(attempt))
+        text = json.dumps(attempt, ensure_ascii=False)
+        for secret in ("房东小王", "profile", AUTHOR, VISITOR):
+            self.assertNotIn(secret, text)
+        # Same nickname, other account: a visitor's words never pass as the author's.
         with self.assertRaises(ValueError):
-            self.run_cli("comments", rows, excerpts=["还在吗"], author_id=author_id)
+            self.run_cli("comments", rows, excerpts=["还在吗"], author_id=AUTHOR)
         with self.assertRaises(ValueError):
             self.run_cli("comments", rows, excerpts=[])
-        capped = self.run_cli("comments", rows, author_id=author_id, limit=1)
-        self.assertEqual((capped["result"], capped["parts"]), ("partial", []))
-        rows[1]["userId"] = ""
-        unknown = self.run_cli("comments", rows, author_id=author_id)
-        self.assertEqual((unknown["result"], unknown["parts"]), ("partial", []))
+        # A row without a readable account cannot be attributed, even with the same text.
+        unknown = printed(comment("还在吗"), comment("在的，原业主可以另签", "", reply=True))
+        with self.assertRaises(ValueError):
+            self.run_cli("comments", unknown, excerpts=["原业主可以另签"], author_id=AUTHOR)
+
+    def test_comment_rows_never_prove_every_author_reply_was_read(self):
+        # The JSON has rows only: no total, hasMore or stalled scroll. A list shorter than
+        # --limit used to count as the whole thread.
+        cases = {
+            "author replied, shorter than limit": (
+                printed(comment("还在吗"), comment("在的，原业主可以另签", AUTHOR, reply=True)),
+                ["原业主可以另签"], 20),
+            "no author rows, shorter than limit": (
+                printed(comment("还在吗"), comment("同问", reply=True)), [], 50),
+            "capped at limit": (printed(*[comment(f"第{i}条") for i in range(3)]), [], 3),
+        }
+        for name, (payload, excerpts, limit) in cases.items():
+            with self.subTest(name):
+                attempt = self.run_cli("comments", payload, excerpts=excerpts,
+                                       author_id=AUTHOR, limit=limit)
+                self.assertEqual((attempt["result"], attempt["parts"], len(attempt["items"])),
+                                 ("partial", [], len(excerpts)))
+                out = self.read(attempt, need=["author_replies"])
+                self.assertEqual((out["status"], out["missing"], out["error"]),
+                                 ("partial", ["author_replies"], None))
+
+    def test_an_empty_comment_list_is_not_zero_replies(self):
+        # Printed alike for no comments, an unreadable total and image-only threads.
+        for payload in ([], {"ok": True, "data": []}):
+            with self.subTest(payload=payload):
+                attempt = self.run_cli("comments", payload, author_id=AUTHOR)
+                self.assertEqual((attempt["result"], attempt["code"], attempt["parts"]),
+                                 ("failed", "NO_CONTENT", []))
+                out = self.read(attempt, need=["author_replies"])
+                self.assertEqual((out["status"], out["missing"]), ("failed", ["author_replies"]))
+
+    def test_only_a_full_read_elsewhere_completes_author_replies(self):
+        note = self.run_cli("note", [{"field": "content", "value": "我是业主，两房出租"}],
+                            excerpts=["我是业主"])
+        replies = self.run_cli(
+            "comments", printed(comment("还在吗"), comment("在的，原业主可以另签", AUTHOR,
+                                                               reply=True)),
+            excerpts=["原业主可以另签"], author_id=AUTHOR)
+        need = ["body", "author_replies"]
+        gap = self.read(note, replies, need=need)
+        self.assertEqual((gap["status"], gap["missing"], gap["error"]),
+                         ("partial", ["author_replies"], None))
+        self.assertEqual([i["scope"] for i in gap["items"]], ["body", "author_reply"])
+        # The user checked the whole thread by hand; the OpenCLI excerpt stays the evidence.
+        manual = {"via": "manual", "result": "ok", "parts": ["author_replies"]}
+        done = self.read(note, replies, manual, need=need)
+        self.assertEqual((done["status"], done["missing"], done["via"]),
+                         ("ok", [], ["opencli", "manual"]))
+        self.assertEqual(done["items"], gap["items"])
+        self.assertEqual(valid(done), done)
+        # After an empty list, only a page that showed the whole section can confirm none.
+        silent = self.run_cli("comments", [], author_id=AUTHOR)
+        browser = {"via": "host.browser", "result": "ok", "parts": ["author_replies"]}
+        none = self.read(silent, browser, need=["author_replies"])
+        self.assertEqual((none["status"], none["missing"], none["error"]), ("empty", [], None))
 
 
 class PageDateTest(unittest.TestCase):
@@ -725,6 +801,11 @@ class CliTest(unittest.TestCase):
         attempt = self.call("opencli-attempt", "search", "--exit-code", "77",
                             "--observed-at", SEEN, data="")
         self.assertEqual(attempt["code"], "NEED_LOGIN")
+        replies = self.call("opencli-attempt", "comments", "--exit-code", "0", "--observed-at",
+                            SEEN, "--author-id", AUTHOR, "--excerpt", "原业主可以另签",
+                            data=printed(comment("在的，原业主可以另签", AUTHOR, reply=True)))
+        self.assertEqual((replies["result"], replies["parts"], len(replies["items"])),
+                         ("partial", [], 1))
 
     def test_bad_input_fails_without_output_or_traceback(self):
         self.call("id", "https://example.com/explore/" + NOTE, fails=True)
@@ -789,7 +870,9 @@ class OfflineTest(unittest.TestCase):
             xt.check_call({"via": "host.browser", "open": SIGNED})
             build({"action": "read", "url": SIGNED, "attempts": [
                 xt.opencli_attempt("note", json.dumps([{"field": "content", "value": "我是业主"}]),
-                                   0, observed_at=SEEN, excerpts=["我是业主"])]})
+                                   0, observed_at=SEEN, excerpts=["我是业主"]),
+                xt.opencli_attempt("comments", json.dumps(printed(comment("在的", AUTHOR))), 0,
+                                   observed_at=SEEN, excerpts=["在的"], author_id=AUTHOR)]})
 
 
 if __name__ == "__main__":

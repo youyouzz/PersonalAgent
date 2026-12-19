@@ -463,6 +463,8 @@ def normalize(material, *, now=None):
         attempt = _attempt({k: v for k, v in raw.items() if k in ("via", "result", "code")})
         parts = _string_list(raw.get("parts", ["results"] if attempt["result"] == "empty" else []),
                              PARTS[action], "parts")
+        if attempt["via"] in ("opencli", "agent-reach") and "author_replies" in parts:
+            raise ValueError("OpenCLI 评论样本不能证明读完了 author_replies，保留摘录并标 partial")
         found = raw.get("items", [])
         if not isinstance(found, list):
             raise ValueError("材料 attempts.items 须为数组")

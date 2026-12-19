@@ -231,7 +231,7 @@ class MarketSourceTest(unittest.TestCase):
         self.assertEqual((items[0]["price"], items[0]["sales"]), ("39.90", "300+人付款"))
 
         items, missing = self.parse("taobao", "reviews", TARGET, TB_REVIEWS)
-        self.assertEqual(missing, ["negative_reviews"])
+        self.assertEqual(missing, ["negative_reviews", "followups"])
         self.assertEqual(items[0]["variant"], "颜色分类:灰色;尺寸:1.8m")
         self.assertEqual(items[0]["date"], "2026-11-03")
 
@@ -276,7 +276,7 @@ class MarketSourceTest(unittest.TestCase):
                         module.parse(action, params, {"ok": True, "data": []}, "opencli")
         # Rows that lose their only content are reported, not silently dropped.
         items, missing = self.parse("taobao", "reviews", TARGET, [{"user": "x", "content": "   ", "date": ""}])
-        self.assertEqual((items, missing), ([], ["reviews", "review_dates", "negative_reviews"]))
+        self.assertEqual((items, missing), ([], ["reviews", "review_dates", "negative_reviews", "followups"]))
         items, missing = self.parse("taobao", "reviews", TARGET, TB_REVIEWS + [{"content": None}])
         self.assertIn("reviews", missing)
 
@@ -331,7 +331,9 @@ class MarketSourceTest(unittest.TestCase):
             {"excerpt": "起球明显", "date": None}]}
         items, missing = self.parse("taobao", "reviews", {"target": f"https://detail.tmall.com/item.htm?id={ID}"},
                                     reviews, via="host.browser")
-        self.assertEqual(missing, ["review_dates"])
+        self.assertEqual(missing, ["review_dates", "followups"])
+        reviews["read"].append("followups")
+        self.assertEqual(self.parse("taobao", "reviews", TARGET, reviews, via="manual")[1], ["review_dates"])
         self.assertTrue(items[0]["url"].startswith("https://detail.tmall.com/"))
 
         cards = {"read": ["results"], "items": [

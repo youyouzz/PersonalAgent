@@ -49,9 +49,27 @@ class SourceBoundaryTest(unittest.TestCase):
         for name in platforms.SOURCES:
             module = platforms.adapter(name)
             self.assertEqual(list(module.ACTIONS), catalog["sources"][name]["actions"])
-            self.assertIn(name, catalog["skills"]["shopping"]["sources"])
+            self.assertTrue(any(name in skill["sources"] for skill in catalog["skills"].values()), name)
             self.assertFalse(set(module.ACTIONS) & {"download", "login", "post", "buy", "message"})
         self.assertEqual(set(catalog["sources"]), set(platforms.SOURCES) | {"xiaohongshu"})
+        self.assertTrue({"taobao", "pinduoduo", "xianyu", "zhihu", "xiaohongshu", "1688", "reddit", "x"} <=
+                        set(catalog["skills"]["shopping"]["sources"]))
+        self.assertEqual(set(catalog["skills"]["video-digest"]["sources"]), {"bilibili", "youtube"})
+
+    def test_local_manifest_can_rule_out_an_unavailable_sku_command_without_execution(self):
+        package = self.tmp / "opencli"
+        tool = package / "dist/src/main.js"
+        tool.parent.mkdir(parents=True)
+        tool.touch()
+        manifest = package / "cli-manifest.json"
+        with patch.object(platforms.shutil, "which", return_value=str(tool)), \
+                patch.object(platforms.subprocess, "run", side_effect=AssertionError("unexpected tool")):
+            self.assertIsNone(platforms._opencli_reads("taobao"))
+            manifest.write_text(json.dumps([{"site": "taobao", "name": "detail", "access": "read"},
+                                            {"site": "taobao", "name": "sku", "access": "write"}]))
+            self.assertEqual(platforms._opencli_reads("taobao"), ["detail"])
+            result = platforms.execute("taobao", "sku", PARAMS, "opencli")
+            self.assertEqual(result["error"]["code"], "TOOL_UNAVAILABLE")
 
     def test_only_declared_capabilities_and_no_implicit_calls(self):
         with patch.object(platforms.subprocess, "run", side_effect=AssertionError("unexpected tool")):
@@ -209,6 +227,42 @@ class SourceBoundaryTest(unittest.TestCase):
         result["items"][0]["item_id"] = "910000000008"
         with self.assertRaises(ValueError):
             prepare([result])
+
+    def test_thread_only_attributes_replies_reachable_from_target(self):
+        rows = [{"id": "501", "author": "example", "text": "试用第一天"},
+                {"id": "502", "author": "example", "text": "不是这个型号", "in_reply_to": "999"},
+                {"id": "503", "text": "编号不符", "in_reply_to": "501", "url": "https://x.com/i/status/505"},
+                {"id": "504", "text": "直接回复", "in_reply_to": "501"},
+                {"id": "506", "author": "example", "text": "试用第七天", "in_reply_to": "504"}]
+        result = platforms.normalize("x", "read", {"target": "https://x.com/i/status/501"}, "opencli", rows)
+        self.assertEqual([i["excerpt"] for i in prepare([result])["reading"]], ["试用第一天", "直接回复", "试用第七天"])
+        self.assertEqual(result["items"][-1]["part"], "author_reply")
+
+    def test_overseas_thread_preserves_attribution_without_becoming_a_price_or_buyer_review(self):
+        for source, url in (("reddit", "https://www.reddit.com/r/example/comments/az123/"),
+                            ("x", "https://x.com/example/status/1234567890123456789")):
+            with self.subTest(source=source):
+                material = {"url": url, "date": "2025-01-02", "title": "测试反馈",
+                            "excerpts": ["首购只有基础款", {"part": "quote", "text": "有人说加强款更好"},
+                                         {"part": "author_reply", "depth": 0, "text": "追加说明，版本不同"}],
+                            "read": ["full_text"]}
+                thread = platforms.normalize(source, "read", {"target": url}, "manual", material)
+                draft = prepare([thread])
+                self.assertEqual([i["part"] for i in draft["reading"]], ["post", "quote", "author_reply"])
+                self.assertIn("comments", draft["coverage"][0]["missing"])
+                self.assertEqual((draft["offers"], draft["samples"]), ([], []))
+                thread["items"][1]["origin"] = url + "?tracking=private"
+                with self.assertRaises(ValueError):
+                    prepare([thread])
+                no_hits = platforms.normalize(source, "search", SEARCH, "host.websearch", {"items": []})
+                self.assertEqual(no_hits["error"]["code"], "NO_CONTENT")
+                explicit = platforms.normalize(source, "search", SEARCH, "host.websearch", {"empty": True})
+                self.assertEqual((explicit["status"], explicit["via"]), ("empty", ["host.websearch"]))
+                platforms.validate_result(explicit)
+                error = {"error": {"code": "COMMAND_EXEC", "message": "HTTP 429 test message"}}
+                blocked = platforms.normalize(source, "search", SEARCH, "opencli", error, exit_code=1)
+                self.assertEqual((blocked["status"], blocked["error"]["code"]), ("blocked", "RATE_LIMITED"))
+                self.assertNotIn("test message", str(blocked))
 
     def test_external_tool_failure_is_structured(self):
         with patch.object(platforms.subprocess, "run", side_effect=subprocess.TimeoutExpired([], 1)):

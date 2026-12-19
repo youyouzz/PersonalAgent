@@ -47,6 +47,13 @@ class ShoppingDecisionTest(unittest.TestCase):
         self.assertTrue(ranked[2]["key"].endswith(":single"))
         self.assertEqual(compare(batch(*reversed(fixture()["offers"]))), out)
 
+    def test_retail_tax_is_extra_when_declared_and_unknown_is_not_free(self):
+        priced = compare(batch(dict(self.tmall, tax="4.90")))
+        self.assertEqual(priced["groups"][0]["offers"][0]["total"], "281.90")
+        pending = compare(batch(dict(self.tmall, tax=None)))
+        self.assertIn("额外税费未核实", pending["pending"][0]["blockers"])
+        self.assertIsNone(pending["pending"][0]["total"])
+
     def test_tie_preserved(self):
         other = dict(self.single, price="277.00")
         group = compare(batch(other, self.tmall))["groups"][0]
@@ -131,6 +138,46 @@ class ShoppingCLITest(unittest.TestCase):
         self.run_cli("compare", data={"offers": []}, fail=True)
         self.run_cli("compare", data=[{}], fail=True)
         self.assertFalse(self.home.exists())
+
+    def test_overseas_reports_and_wholesale_are_separate_opt_ins(self):
+        args = ("plan", "--query", "示例 A 四件套", "--have", "opencli")
+        usual = self.run_cli(*args)
+        self.assertEqual([s["source"] for s in usual["experience"]], ["zhihu", "xiaohongshu"])
+        reports = self.run_cli(*args, "--overseas", via_agent=True)
+        self.assertEqual(reports["products"], usual["products"])
+        self.assertEqual([s["source"] for s in reports["experience"]], ["zhihu", "xiaohongshu", "reddit", "x"])
+        both = self.run_cli(*args, "--overseas", "--include-1688", via_agent=True)
+        self.assertEqual([s["source"] for s in both["products"]], ["taobao", "pinduoduo", "1688"])
+        self.assertEqual(reports["experience"], both["experience"])
+        self.assertFalse(both["executed"])
+        self.assertFalse(self.home.exists())
+
+    def test_series_decisions_across_entry_points(self):
+        saved = self.save("r1", self.row)
+        series = saved["prices"][0]["series"]
+        args = ("feedback", "--task", "cotton", "--series", series, "--action")
+        self.run_cli(*args, "reject", "--profile", "other", fail=True)
+        self.run_cli(*args, "reject", "--reason", "接缝扎手", via_agent=True)
+        later = self.save("r2", dict(self.row, price="260", observed_at="2025-01-03T12:00:00+08:00"))
+        self.assertEqual(later["prices"][0]["decision"], {"action": "reject", "reason": "接缝扎手"})
+        self.run_cli(*args, "restore")
+        history = self.run_cli("view", "--task", "cotton", via_agent=True)
+        self.assertEqual([d["action"] for d in history["decisions"]], ["reject", "restore"])
+        self.assertEqual(history["runs"], ["r1", "r2"])
+
+    def test_wholesale_decision_does_not_cross_order_sizes(self):
+        bulk = dict(fixture()["offers"][0], source="1688", scope="detail", quantity=100, unit="个",
+                    moq=2, price="13.50", tax=0, shipping=8, tiers={"2": "15.80", "100": "13.50"})
+        small = dict(bulk, quantity=5, price="15.80")
+        limited = compare(batch(dict(bulk, stock="8", available=True)))
+        self.assertFalse(limited["groups"])
+        self.assertIn("所选规格库存少于采购量", limited["pending"][0]["blockers"])
+        result = self.run_cli("track", "--task", "bulk", "--run", "first", data=batch(bulk, small))
+        by_total = {p["total"]: p["series"] for p in result["prices"]}
+        self.assertEqual(set(by_total), {"87.00", "1358.00"})
+        self.run_cli("feedback", "--task", "bulk", "--series", by_total["1358.00"], "--action", "reject")
+        rows = self.run_cli("view", "--task", "bulk")["prices"]
+        self.assertEqual([r["total"] for r in rows if r["decision"]], ["1358.00"])
 
     def test_idempotence_out_of_order_eligibility_and_forget(self):
         later = dict(self.row, price="288.99", observed_at="2025-01-03T12:00:00+08:00")

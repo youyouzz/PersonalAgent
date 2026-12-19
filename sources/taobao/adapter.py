@@ -13,6 +13,7 @@ from core import market
 
 SOURCE = "taobao"
 ACTIONS = ("search", "detail", "sku", "reviews")
+OPTIONAL_OPENCLI = ("sku",)
 LIMITS = {"search": 40, "detail": None, "sku": None, "reviews": 20}
 PARTS = {
     "search": {"results": "list"},
@@ -23,7 +24,7 @@ PARTS = {
     "sku": {"variants": "list", "price": ("each", "price"), "stock": ("each", "stock")},
     # First page only. A failed request also returns [] upstream.
     "reviews": {"reviews": "list", "review_dates": ("each", "date"),
-                "negative_reviews": "declared"},
+                "negative_reviews": "declared", "followups": "declared"},
 }
 SCOPE = {"search": "card", "detail": "detail", "sku": "sku", "reviews": "review"}
 FIELDS = {
@@ -46,8 +47,8 @@ _RULES = "只读：不要加购、下单、领券、收藏、联系客服或代�
 _READ = {
     "search": "按页面顺序记录前 {limit} 个商品卡片的商品 ID、标题、卡片价、销量、店铺和发货地。卡片价不是到手价。",
     "detail": "记录标题、页面标价及“起”等字样、店铺、发货地、可选规格和“参数信息”表。预估到手价写进 estimate 与 estimate_note。天猫页价格无法核实时 price 填 null。",
-    "sku": "逐个点选规格组合，只读取页面显示的价格和库存，不点购买按钮。每个组合记录 sku_id、规格文本、标价、预估价和库存。",
-    "reviews": "打开“宝贝评价”，记录前 {limit} 条评价的短句、日期和购买规格，不记昵称。另看差评筛选后才可声明 negative_reviews。",
+    "sku": "逐个点选所需规格，等所选项、价格和库存更新后再核对商品与规格编号。每个组合记录 sku_id、规格文本、标价、预估价和库存，不点购买按钮。",
+    "reviews": "打开“宝贝评价”，记录至多 {limit} 条评价的短句、日期和购买规格，不记昵称。分别核对差评、追评筛选，实际读到才声明 negative_reviews、followups。",
 }
 
 

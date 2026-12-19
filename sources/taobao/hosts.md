@@ -4,7 +4,7 @@
 
 ## 1. 动作与路径
 
-先核对当前 OpenCLI 版本提供的淘宝命令。下表对应源码快照 `f0a9f7d`，已核对的 2.1.0 发布包没有 `taobao sku`。缺少该命令时，规格只用已获准的浏览器或用户材料核实。
+先在仓库根目录运行 `python3 -B agent.py source taobao doctor`。其中 `opencli_sku` 为 `false` 表示当前命令清单没有可读的 sku 命令，`null` 表示未查到清单，不能据此认定可用。下表对应源码快照 `f0a9f7d`，已核对的 2.1.0 发布包没有 `taobao sku`。缺少该命令时，规格只用已获准的浏览器或用户材料核实。
 
 | 动作 | 参数 | OpenCLI | 浏览器 | 条目 `scope` |
 |---|---|---|---|---|
@@ -32,13 +32,13 @@ python3 -B agent.py source taobao normalize --action sku --target 600000000001 -
 | `search` | `title` `price` `sales` `shop` `location` | `results` |
 | `detail` | `title` `price` `price_note` `estimate` `estimate_note` `sales` `shop` `location` `options`，浏览器材料还可有 `specs` | `title` `price` `shop` `spec_table` |
 | `sku` | `sku_id` `variant` `price` `estimate` `stock` `saleable` | `variants` `price` `stock` |
-| `reviews` | `excerpt` `date` `variant`（买家购买的规格） | `reviews` `review_dates` `negative_reviews` |
+| `reviews` | `excerpt` `date` `variant`（买家购买的规格） | `reviews` `review_dates` `negative_reviews` `followups` |
 
 - **`price` 是页面或规格的标价。** “起”等字样在 `price_note`，说明这是多个规格中的最低价。页面自带的预估到手价放在 `estimate` 和 `estimate_note`，条件未核实，不能当作到手价。
 - **天猫页没有可核实的预估价时，上游不给价格。** 这时 `price` 为 `null`，`price_note` 为“天猫页面价格未核实”，`price` 列为缺项。`sku` 中对应规格的价格同样为 `null`。
 - **详情里的 `options` 只是可选规格名单，不是参数表。** OpenCLI 读详情时 `spec_table` 总是缺项，需要材质等参数时在浏览器读“参数信息”。
 - **同一链接的不同规格价格可能相差很大。** 比价以 `sku` 的 `sku_id` 和 `variant` 为准，不用详情的起价。
-- **评价只取第一页**，最多 20 条，每条最多 150 字，不筛差评，所以 `negative_reviews` 总是缺项。请求出错时上游也返回空数组。空数组只表示没读到，绝不当作“没有评价”或“没有差评”。
+- **OpenCLI 评价只取第一页**，最多 20 条，每条最多 150 字，不能单独筛差评或追评，故两项都标为缺失。请求出错时上游也返回空数组。空数组只表示没读到，绝不当作“没有评价”或“没有差评”。
 
 ## 3. 上游行为提示
 
@@ -68,7 +68,7 @@ python3 -B agent.py source taobao normalize --action sku --target 600000000001 -
 - `read` 只写确实读完的部分。未列出的部分和字段为 `null` 的部分都会进缺项。
 - 每条规格须有 `sku_id`。读不到 `sku_id` 时不要编造，改交 `detail` 材料并在 `options` 中记规格名。
 - 搜索页明确显示无匹配时只交 `{"empty": true}`。不要用空的 `items` 表示零结果。
-- 只看过差评筛选并读完后，才在 `read` 中写 `negative_reviews`。
+- 分别核对差评筛选和追评入口，只有实际看过的项才在 `read` 中写 `negative_reviews` 或 `followups`。只有综合评价样本时两项都不写。追评要与原购买规格对应，不能按关键词猜测评价倾向。
 - 字段名只能用上表中的名称。摘录要短，不含链接、联系方式、@ 提及、订单号等长串号码。材料不合规会直接报错，不会被自动改写。
 
 ## 5. 不做的事

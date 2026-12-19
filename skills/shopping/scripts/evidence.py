@@ -1,13 +1,13 @@
 """Turn source receipts into editable drafts. Never infer a purchase decision from a card."""
 
-from core.platforms import BLOCK, SOURCES, timestamp, validate_result
+from core.platforms import BLOCK, timestamp, validate_result
 from core.receipts import checked_results
 from sources.xiaohongshu import xhs_source
-from comparison import MARKETS, product_key, text
+from comparison import MARKETS, WHOLESALE, product_key, text
 
 
 def prepare(results):
-    validators = {s: (validate_result, BLOCK) for s in SOURCES}
+    validators = {s: (validate_result, BLOCK) for s in (*MARKETS, "zhihu", "reddit", "x")}
     validators["xiaohongshu"] = (xhs_source.validate_result, xhs_source.BLOCK)
     drafts, coverage, reading, samples = {}, [], [], []
     for r in checked_results(results, validators):
@@ -18,7 +18,8 @@ def prepare(results):
         for item in r["items"]:
             if src not in MARKETS:
                 # Summaries stay separate from originals. No automatic attribution to a SKU.
-                entry = {k: item[k] for k in ("scope", "title", "excerpt", "key", "url", "date", "source_time")
+                entry = {k: item[k] for k in ("scope", "title", "excerpt", "key", "url", "date", "source_time",
+                                              "part", "depth", "origin", "cites", "clipped", "quote_omitted")
                          if item.get(k) is not None}
                 entry.update(source=src, observed_at=item.get("observed_at", r.get("observed_at")))
                 reading.append(entry)
@@ -32,7 +33,8 @@ def prepare(results):
                 continue
             draft = {k: row[k] for k in ("source", "item_id", "sku_id", "scope", "title", "variant", "price",
                                         "specs", "observed_at", "stock", "excerpt", "shop", "location",
-                                        "price_note", "estimate", "estimate_note", "saleable", "mode", "group_price") if k in row}
+                                        "price_note", "estimate", "estimate_note", "saleable", "mode", "group_price",
+                                        "unit", "moq", "tiers") if k in row}
             if (row.get("url") or "").startswith("https://detail.tmall.com/"):
                 draft["site"] = "tmall"
             condition = row.get("condition")
@@ -41,6 +43,9 @@ def prepare(results):
                 condition = None
             draft.update(condition=condition or "unknown", price_verified=False, shipping=None,
                          match=None, material=None, reviews=[], conditions=[], available=None)
+            if src == WHOLESALE:
+                # A card or page price is per unit. The host fills the order size and other charges.
+                draft.update(unit=draft.get("unit"), moq=draft.get("moq"), quantity=None, tax=None)
             if row.get("shipping"):
                 draft["delivery"] = row["shipping"]
             if row.get("mode") == "group":

@@ -14,7 +14,7 @@ def main():
         catalog = load()
         commands = parser.add_subparsers(dest="command", required=True)
         commands.add_parser("list", help="列出可用的平台源、动作与技能")
-        for command, title in (("source", "调用平台工具"), ("skill", "运行领域技能")):
+        for command, title in (("source", "调用平台工具"), ("skill", "查看技能说明或运行技能脚本")):
             child = commands.add_parser(command, help=title)
             child.add_argument("name", choices=catalog[command + "s"])
             child.add_argument("args", nargs=argparse.REMAINDER)
@@ -23,11 +23,16 @@ def main():
             print(json.dumps(catalog, indent=2, ensure_ascii=False))
             return 0
         kind = args.command + "s"
-        script = ROOT / kind / args.name / catalog[kind][args.name]["entry"]
-        if args.command == "source" and script.name == "adapter.py":
+        entry = ROOT / kind / args.name / catalog[kind][args.name]["entry"]
+        if args.command == "skill" and entry.name == "SKILL.md":
+            if args.args not in ([], ["-h"], ["--help"]):
+                parser.error(f"{args.name} 由宿主助手执行。此命令仅显示技能说明，不接收任务参数")
+            print(entry.read_text(encoding="utf-8"), end="")
+            return 0
+        if args.command == "source" and entry.name == "adapter.py":
             from core.platforms import source_main
             return source_main(args.name, args.args)
-        return subprocess.call([sys.executable, "-B", str(script), *args.args])
+        return subprocess.call([sys.executable, "-B", str(entry), *args.args])
     except (OSError, KeyError, ValueError, TypeError) as error:
         parser.error(str(error))
 

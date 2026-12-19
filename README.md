@@ -2,14 +2,31 @@
 
 把你常用的平台接给现有的 AI 助手。**平台源负责读取，技能负责判断，个人工作区保留你明确要求记住的进度。** 换助手时，只要能访问同一工作区，就能继续上次的任务。
 
-| 技能 | 任务 | 平台 |
+| 技能 | 任务 | 材料或平台 |
 |---|---|---|
-| [shopping](skills/shopping/SKILL.md) | 对齐同款规格，核对材质、差评和追评，计算含运费的到手价，按需保留价格历史 | 默认查[淘宝／天猫](sources/taobao/hosts.md)和[拼多多](sources/pinduoduo/hosts.md)，二手需求可加查[闲鱼](sources/xianyu/hosts.md)。使用体验可补查[知乎](sources/zhihu/hosts.md)和[小红书](sources/xiaohongshu/hosts.md)，公众号由技能直接使用宿主自带的网页搜索 |
-| [xhs-rent](skills/xhs-rent/SKILL.md) | 默认只找业主本人出租的线索，跟踪费用与个人决定。仅明确接受租客引荐时开启 `--include-referrals` | 小红书 |
+| [shopping](skills/shopping/SKILL.md) | 核对同款规格、材质和评价，按实际采购量比较含运费的总价，按需记住价格和取舍 | 默认查[淘宝／天猫](sources/taobao/hosts.md)和[拼多多](sources/pinduoduo/hosts.md)。批发加查 [1688](sources/1688/hosts.md)，二手加查[闲鱼](sources/xianyu/hosts.md) |
+| [xhs-rent](skills/xhs-rent/SKILL.md) | 从[片区找小区](skills/xhs-rent/references/communities.md)，再找业主本人出租的线索，跟踪费用，准备[看房和交接](skills/xhs-rent/references/visit.md) | 住建名录和贝壳公开介绍辅助核名。[小红书](sources/xiaohongshu/hosts.md)找帖，明确接受引荐才开启 `--include-referrals` |
+| [collect](skills/collect/SKILL.md) | 把资料整理成带出处的笔记，按需对照旧笔记，指出新增和更正 | 链接、摘录、图片和 P-LifeLibrary |
+| [investigate](skills/investigate/SKILL.md) | 核查具体说法，追溯同源转载，找出反例和适用条件 | 原始网页、[知乎](sources/zhihu/hosts.md)、小红书、[Reddit](sources/reddit/hosts.md) 和 [X](sources/x/hosts.md) 等。公众号用宿主网页搜索 |
+| [wrap-up](skills/wrap-up/SKILL.md) | 总结这轮改了什么决定、为什么、下一步从哪继续 | 当前对话、指定的交接材料或任务记录 |
+| [library-maintenance](skills/library-maintenance/SKILL.md) | 查断链、重复笔记、导航遗漏和需要复核的旧内容，先给修订建议 | 本地 P-LifeLibrary，只读检查 |
+| [travel](skills/travel/SKILL.md) | 安排行程，核对时间、交通、预算、预约和天气备选 | 用户材料、官方信息、公开攻略和亲历帖 |
+| [video-digest](skills/video-digest/SKILL.md) | 搜标题，按已有字幕和时间戳整理要点。不播放或下载音视频 | [B 站](sources/bilibili/hosts.md)、[YouTube](sources/youtube/hosts.md) 和给定字幕 |
 
 平台也可以单独用。接入选型和局限见[调研记录](docs/跨平台个人助手与租房技能调研.md#平台接入候选)。
 
 ## 从哪里开始
+
+用助手打开仓库，按 [AGENTS.md](AGENTS.md) 选择技能。可以直接这样说。
+
+- “用 collect 整理这两篇文章。和库里的旧笔记对照，只给我看值得补的内容，先别写。”
+- “用 investigate 查查这款杯子是不是真的能进洗碗机。只看我贴的说明书和评论，找出例外。”
+- “用 wrap-up 给下个对话做个交接。只说上次交接后改变的决定、理由和待办。”
+- “我想住高新园站附近，先列小区，选出通勤方便的，再去小红书找一手房东。”
+- “两个人去杭州，周日晚上要回来。核实末班车，算上去车站的时间和雨天备选。”
+- “看看这个视频里讲到续航的部分。只用已有字幕，给出原始时间点。”
+
+整理、核查和交接默认只在对话里交付。要写入个人知识库时，明确说把哪些内容存入 P-LifeLibrary。
 
 在仓库根目录使用 Python 3.9+。下列命令都在本机运行，不需要模型密钥、登录或后台服务。
 
@@ -17,11 +34,20 @@
 # 查看已登记的平台源、个人知识库和技能
 python3 -B agent.py list
 
+# 只显示技能说明，不会启动模型、访问网页或写入笔记
+python3 -B agent.py skill collect
+python3 -B agent.py skill investigate
+python3 -B agent.py skill wrap-up
+python3 -B agent.py skill travel
+python3 -B agent.py skill video-digest
+python3 -B agent.py skill library-maintenance --help
+
 # 单独使用平台源，为指定能力生成搜索步骤
 python3 -B agent.py source xiaohongshu route --action search --have host.browser --query "深圳 二手沙发"
 
 # 生成购物检索步骤，回放五个虚构报价
 python3 -B agent.py skill shopping plan --query '示例 A 四件套' --have host.browser
+python3 -B agent.py skill shopping plan --query '示例 A 四件套' --include-1688 --overseas --have opencli
 python3 -B agent.py skill shopping compare < tests/fixtures/shopping.json
 
 # 查看外部 CLI 是否在 PATH，生成淘宝详情读取命令
@@ -29,7 +55,7 @@ python3 -B agent.py source taobao doctor
 python3 -B agent.py source taobao route --action detail --target 900000000001 --have opencli
 
 # 使用租房技能生成检索计划，并回放一批虚构材料
-python3 -B agent.py skill xhs-rent plan --brief --community 大冲新城花园
+python3 -B agent.py skill xhs-rent plan --brief --community 大冲新城花园 --alias 大涌新城花园
 python3 -B agent.py skill xhs-rent rank --today 2026-12-18 --budget 5600 < tests/fixtures/xhs-out-of-order.json
 ```
 
@@ -63,6 +89,7 @@ rg -l -F -g '*.md' -- '人体工学椅' "$library/购物"
 
 - `plan` 和 `route` 只列出步骤。用 `--have` 逐个声明宿主已获准的能力。`doctor` 只检查本地命令和配置，不检查账号或登录状态。
 - 电商来源和知乎支持用 `run --via opencli` 或 `run --via zhihu-cli` 显式执行相应只读动作。知乎 CLI 会识别 macOS 和 Linux 上的官方安装目录，可用 `PERSONAL_AGENT_ZHIHU_CLI` 指定其他绝对路径。调用可能消耗额度，另需 `--allow-metered`。浏览器和 MCP 由宿主操作。小红书沿用[自己的接入流程](sources/xiaohongshu/hosts.md)。
+- 视频标题优先用宿主 WebSearch。B 站 OpenCLI 会打开首页，只有已获准且宿主已阻止媒体请求时才可声明 `--media-blocked`。YouTube 用可选的独立文本读取器，不通过播放页取字幕。两者都支持直接整理给定字幕。
 - 现成工具输出交给平台的 `normalize`，按顺序把回执数组交给购物技能的 `prepare`。宿主对照证据核实具体规格、价格条件和评论归属，再运行 `compare`。仅用户给材料时可以直接整理成商品事实，不需要安装外部 CLI。
 - 登录、验证、额度、限流或平台限制会阻止继续访问该来源。空返回、读取不完整、明确没有匹配分别报告。离线回放验证接口和判断规则，不能保证线上页面或账号可用。
 
@@ -79,11 +106,13 @@ rg -l -F -g '*.md' -- '人体工学椅' "$library/购物"
 
 ### 使用和扩展
 
-用助手打开整个仓库，从 [AGENTS.md](AGENTS.md) 开始，按需读取 [购物](skills/shopping/SKILL.md)或[租房](skills/xhs-rent/SKILL.md)的操作说明。所有宿主共用 [skills/](skills/) 下的源码和仓库中的 `core/`、`sources/`，无需创建 `.agents/skills` 或 `.claude/skills`。
+所有宿主共用 [skills/](skills/) 下的源码和仓库中的 `core/`、`sources/`，无需创建 `.agents/skills` 或 `.claude/skills`。
 
-在仓库根目录用 `python3 -B agent.py skill <技能名> …` 运行技能，用 `python3 -B agent.py source <平台名> …` 调用平台工具。技能说明中的相对路径以该技能目录为准。只有解析分享二维码需要 Pillow 和 zxing-cpp。
+在仓库根目录用 `python3 -B agent.py skill <技能名> …` 查看指令型技能或运行技能脚本，用 `python3 -B agent.py source <平台名> …` 调用平台工具。技能说明中的相对路径以该技能目录为准。解析分享二维码可选装 Pillow 和 zxing-cpp。直接读取 YouTube 已有字幕可选用 [youtube-transcript-api 1.2.6](https://pypi.org/project/youtube-transcript-api/1.2.6/)，未安装时仍可整理给定字幕。
 
-新增平台时，在 `sources/<平台名>/` 实现只读动作和回执校验，使用公共平台入口的适配器在 [core/platforms.py](core/platforms.py) 的 `SOURCES` 登记，再在 [catalog.json](catalog.json) 声明入口、指南和支持的动作。新增技能时，在 `skills/<技能名>/` 写 `SKILL.md`、脚本和样例，登记所用来源。脚本直接导入共用模块，不复制代码或创建链接。
+新增平台时，在 `sources/<平台名>/` 实现只读动作和回执校验，使用公共平台入口的适配器在 [core/platforms.py](core/platforms.py) 的 `SOURCES` 登记，再在 [catalog.json](catalog.json) 声明入口、指南和支持的动作。
+
+新增技能时，在 `skills/<技能名>/` 写 `SKILL.md`，登记所用来源。指令型技能的 `entry` 和 `guide` 都指向这一个文件。需要本地计算时才把 `entry` 指向 Python 脚本，并补充样例。脚本直接导入共用模块，不复制代码或创建链接。
 
 ### 个人记录
 

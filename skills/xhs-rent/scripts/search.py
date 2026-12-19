@@ -40,12 +40,16 @@ PHRASES = ("房东直租", "业主自租", "出租", "中介勿扰")
 REFERRAL_PHRASES = ("转租 房东重新签",)
 
 
-def plan(community, referrals=False):
-    """Owner-only terms by default. Sublet terms only when the user accepts tenant referrals."""
+def plan(community, referrals=False, aliases=()):
+    """Alternative names broaden discovery only, never the address or owner filter."""
     phrases = PHRASES + (REFERRAL_PHRASES if referrals else ())
+    names = dict.fromkeys(short_text(name, "小区名或别名") for name in (community, *aliases))
+    if not all(names):
+        raise ValueError("小区名和别名不能为空")
+    queries = (f"{name} {suffix}" for name in names for suffix in phrases)
     return [
         {"query": q, "url": "https://www.xiaohongshu.com/search_result?keyword=" + quote(q)}
-        for q in (community + " " + suffix for suffix in phrases)
+        for q in queries
     ]
 
 
@@ -61,6 +65,7 @@ def parser():
     cmds = cli.add_subparsers(dest="command", required=True)
     query = cmds.add_parser("plan", help="只生成小红书检索词和链接")
     query.add_argument("--community", default=DEFAULT, type=str.strip)
+    query.add_argument("--alias", action="append", default=[], help="已核对的同小区别名，仅供检索，可重复")
     query.add_argument("--brief", action="store_true", help="包含动作要求和阅读预算")
     query.add_argument("--limit", type=int, default=10, help="计划细读上限，默认 10")
     query.add_argument("--include-referrals", action="store_true",
@@ -118,7 +123,7 @@ def execute(args):
     if cmd == "plan":
         if not args.community or args.limit <= 0:
             raise ValueError("小区名不能为空，细读上限须为正数")
-        queries = plan(short_text(args.community, "小区名"), args.include_referrals)
+        queries = plan(args.community, args.include_referrals, args.alias)
         if not args.brief:
             return queries
         return {"schema": "rent-plan/1", "source": "xiaohongshu", "queries": queries,

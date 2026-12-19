@@ -27,7 +27,7 @@ class PersonalAgentTest(unittest.TestCase):
         self.env.pop("PERSONAL_AGENT_HOME", None)
         self.env.pop("RENTAGENT_HOME", None)
 
-    def run_json(self, *args, script=ROOT / "agent.py", data=None, fail=False):
+    def run_cli(self, *args, script=ROOT / "agent.py", data=None, fail=False):
         proc = subprocess.run([sys.executable, "-B", str(script), *args],
                               input=json.dumps(data) if data is not None else "",
                               cwd=self.tmp, env=self.env, capture_output=True, timeout=10, text=True)
@@ -37,14 +37,17 @@ class PersonalAgentTest(unittest.TestCase):
             self.assertEqual(proc.stdout, "")
             return
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        return json.loads(proc.stdout)
+        return proc.stdout
+
+    def run_json(self, *args, **kwargs):
+        return json.loads(self.run_cli(*args, **kwargs))
 
     def test_catalog_and_unregistered_paths(self):
         catalog = self.run_json("list")
         self.assertEqual(catalog["skills"]["xhs-rent"]["sources"], ["xiaohongshu"])
         self.assertIn("read", catalog["sources"]["xiaohongshu"]["actions"])
-        self.run_json("source", "../skills/xhs-rent", fail=True)
-        self.run_json("skill", "unknown", fail=True)
+        self.run_cli("source", "../skills/xhs-rent", fail=True)
+        self.run_cli("skill", "unknown", fail=True)
         self.assertFalse((self.tmp / ".local").exists())
 
     def test_platform_works_without_a_rental_task(self):
@@ -60,6 +63,21 @@ class PersonalAgentTest(unittest.TestCase):
         self.assertEqual(self.run_json("plan", "--brief", script=entry), expected)
         for folder in ("skills", "sources", "core"):
             self.assertFalse([p for p in (ROOT / folder).rglob("*") if p.is_symlink()])
+
+    def test_instruction_skills_print_their_own_guide_without_personal_data(self):
+        self.env["PERSONAL_AGENT_LIFE_LIBRARY"] = str(self.tmp / "missing-library")
+        catalog = self.run_json("list")
+        for name in ("collect", "investigate", "wrap-up", "travel", "video-digest"):
+            with self.subTest(skill=name):
+                spec = catalog["skills"][name]
+                guide = ROOT / "skills" / name / spec["guide"]
+                self.assertEqual(spec["entry"], spec["guide"])
+                self.assertLessEqual(set(spec.get("knowledge_bases", [])), catalog["knowledge_bases"].keys())
+                expected = guide.read_text(encoding="utf-8")
+                self.assertEqual(self.run_cli("skill", name, data={"action": "save"}), expected)
+                self.assertEqual(self.run_cli("skill", name, "--help"), expected)
+                self.run_cli("skill", name, "save", "--task", "demo", fail=True)
+        self.assertFalse(list(self.tmp.iterdir()))
 
     def test_store_schema_and_skill_isolation(self):
         a = Store("watch", skill="books", schema="book/1", root=self.tmp)
@@ -102,7 +120,7 @@ class PersonalAgentTest(unittest.TestCase):
         self.assertEqual(self.run_json(*cmd, "view", "--task", "demo")["最近轮次"], "legacy")
         self.env["RENTAGENT_HOME"] = str(legacy)
         self.env["PERSONAL_AGENT_HOME"] = str(self.tmp / "override")
-        self.run_json(*cmd, "view", "--task", "demo", fail=True)
+        self.run_cli(*cmd, "view", "--task", "demo", fail=True)
         self.run_json(*cmd, "track", "--task", "demo", "--run", "new", data=[])
         self.assertEqual(self.run_json(*cmd, "view", "--task", "demo")["最近轮次"], "new")
         self.env.pop("PERSONAL_AGENT_HOME")

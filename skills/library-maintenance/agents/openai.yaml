@@ -1,0 +1,3 @@
+interface:
+  display_name: "知识库体检"
+  short_description: "在本地查找断链、重复笔记、导航遗漏和需要复核的旧资料，先给修改建议"

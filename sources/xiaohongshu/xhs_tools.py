@@ -316,6 +316,9 @@ def opencli_attempt(command, stdout, exit_code, *, observed_at, excerpts=(), aut
 
     Search titles are masked and clipped automatically. Note and comment excerpts are chosen
     by the model and must appear in the tool output. EMPTY_RESULT is never a confirmed zero.
+    A comments run keeps the author's verified excerpts but never marks `author_replies` as
+    read: completion needs a later browser or manual attempt that saw the whole thread.
+    `limit` is still checked for the command line but no longer implies completion.
     """
     if command not in OPENCLI_OPTIONS:
         raise ValueError("只转换 search、note、comments 的输出")
@@ -384,11 +387,16 @@ def opencli_attempt(command, stdout, exit_code, *, observed_at, excerpts=(), aut
         raise ValueError("核实作者回复需要本轮对应笔记的作者 ID，不能只凭昵称")
     if type(limit) is not int or not 1 <= limit <= 50:
         raise ValueError("评论上限须为 1 到 50")
+    if not payload:
+        # The adapter prints [] for a note without comments, an unreadable total and
+        # image-only threads alike, so an empty list is tool silence, not zero replies.
+        return {"via": "opencli", "result": "failed", "code": "NO_CONTENT", "parts": [],
+                "items": []}
     rows = [r for r in payload if r.get("userId") == author_id]
     texts = [(r.get("text") or "", page_date(r.get("time"), observed_at)) for r in rows]
     items = [{"scope": "author_reply", "excerpt": e, "source_time": d}
              for e, d in _quoted(excerpts, texts)]
-    complete = (all(isinstance(r.get("is_reply"), bool) and r.get("userId") for r in payload)
-                and sum(1 for r in payload if r.get("is_reply") is False) < limit)
-    return {"via": "opencli", "result": "ok" if complete else "partial",
-            "parts": ["author_replies"] if complete else [], "items": items}
+    # The rows carry no comment total, has-more flag or stalled-scroll sign; the adapter
+    # only warns on stderr. Fewer rows than --limit can be a stalled load, nested replies
+    # are expanded a few rounds only, and image-only comments drop with their replies.
+    return {"via": "opencli", "result": "partial", "parts": [], "items": items}

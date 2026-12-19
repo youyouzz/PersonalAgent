@@ -44,7 +44,7 @@ python3 -B xhs_source.py route --action read --have mcp,host.browser --url '<搜
 | 终止 | `NOT_FOUND` `BAD_INPUT` `POLICY_DENIED` | 停止本动作，换路径也没有用 |
 | 未执行 | `NO_ROUTE` `SKIPPED` `SOURCE_STOPPED` `POLICY_DENIED` | 交一份 `not_attempted` 回执说明原因 |
 
-工具返回“无结果”不等于确认零条。OpenCLI 的 `EMPTY_RESULT`，以及 Agent Reach 的 “returned no notes”，都记为 `NO_CONTENT`。只有页面明确显示没有匹配的笔记，才在尝试中写 `"result": "empty"`。OpenCLI 读帖遇到风控时已经冷却后重试过一次，再返回 `SECURITY_BLOCK` 就不能再调用。
+工具返回“无结果”不等于确认零条。OpenCLI 的 `EMPTY_RESULT` 和成功返回的空列表，以及 Agent Reach 的 “returned no notes”，都记为 `NO_CONTENT`。只有页面明确显示没有匹配的笔记，才在尝试中写 `"result": "empty"`。OpenCLI 读帖遇到风控时已经冷却后重试过一次，再返回 `SECURITY_BLOCK` 就不能再调用。
 
 | 上游返回 | 记为 |
 |---|---|
@@ -156,11 +156,31 @@ echo '<回执 JSON>' | python3 -B xhs_source.py validate
 
 OpenCLI 的输出可以直接转成一次尝试，再放进材料的 `attempts`。搜索标题会自动打码并截短。读帖和读回复须用 `--excerpt` 指定原文中的句子，找不到原句会报错。正文输出没带图片地址时仍不能确认读过图片。
 
-核对评论时，先确认当前搜索结果与目标笔记 ID 一致。从该结果的 `author_url` 取作者 ID，通过 `--author-id` 在本轮与评论的 `userId` 比对。无需打开作者主页，账号标识不写入文件、回执或回复。同名用户可能是不同的人。没有可靠标识时，改用可见的“作者”标记核对，无法核实则将作者回复记为缺项。上游若提示评论未完整加载，应按部分读取处理。
+核对评论时，先确认当前搜索结果与目标笔记 ID 一致。从该结果的 `author_url` 取作者 ID，通过 `--author-id` 在本轮与评论的 `userId` 比对。无需打开作者主页，账号标识不写入文件、回执或回复。同名用户可能是不同的人。没有可靠标识时，改用可见的“作者”标记核对，无法核实则将作者回复记为缺项。
 
 ```bash
 out=$(opencli xiaohongshu note "$URL" -f json); code=$?
 printf '%s' "$out" | python3 -B xhs_source.py opencli-attempt note --exit-code "$code" --excerpt '更正月租为5400元'
+out=$(opencli xiaohongshu comments "$URL" --limit 20 --with-replies true -f json); code=$?
+printf '%s' "$out" | python3 -B xhs_source.py opencli-attempt comments --exit-code "$code" --author-id "$AUTHOR_ID" --excerpt '原业主可以另签'
+```
+
+OpenCLI 评论只用来摘作者回复，不能证明读全。它的 JSON 只有评论行，没有评论总数、是否还有更多或滚动停滞的信号，上游最多在标准错误里警告。少于 `--limit` 条也可能是加载停滞，楼中楼只展开有限几轮，纯图片评论连同其下回复都会被跳过。因此转换结果固定为 `partial`，`parts` 为空，只保留与作者 ID 相符且能在原文找到的摘录，`author_replies` 留在缺项。没有评论、总数读不出和只有纯图片评论时都返回空列表，记为 `NO_CONTENT`。
+
+要把作者回复计入已读，须另有一次尝试看完整个评论区：浏览器展开全部评论和回复直到不再加载，或用户本人核对后说明。记为 `host.browser` 或 `manual` 尝试，`parts` 写 `author_replies`，没有新摘录也可以。补这一步时，`route` 的 `--have` 不再列 OpenCLI 和 Agent Reach。
+
+```json
+{
+  "action": "read",
+  "url": "https://www.xiaohongshu.com/explore/000000000000000000000001?xsec_token=ABfake000000000=&xsec_source=pc_search",
+  "observed_at": "2026-12-18T10:10:00+08:00",
+  "need": ["author_replies"],
+  "attempts": [
+    {"via": "opencli", "result": "partial", "parts": [],
+     "items": [{"scope": "author_reply", "source_time": "2026-12-17", "excerpt": "原业主可以另签"}]},
+    {"via": "manual", "result": "ok", "parts": ["author_replies"]}
+  ]
+}
 ```
 
 ### 回执状态

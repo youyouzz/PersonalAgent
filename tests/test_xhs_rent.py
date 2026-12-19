@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 
 scripts = Path(__file__).resolve().parents[1] / "skills/xhs-rent/scripts"
 sys.path[:0] = [str(scripts), str(scripts.parents[2])]
-from search import DEFAULT, plan, rank
+from search import DEFAULT, execute, parser, plan, rank
 from sources.xiaohongshu.share import checked_link
 del sys.path[:2]
 
@@ -36,6 +36,20 @@ class SearchTest(unittest.TestCase):
         accepted = [item["query"] for item in plan(DEFAULT, referrals=True)]
         self.assertEqual(accepted[:len(default)], default)
         self.assertEqual([q for q in accepted if q not in default], [DEFAULT + " 转租 房东重新签"])
+
+    def test_alias_is_for_discovery_only_and_shares_the_read_budget(self):
+        alias = "示例旧名花园"
+        args = parser().parse_args(["plan", "--brief", "--community", DEFAULT, "--limit", "3",
+                                    "--alias", alias, "--alias", DEFAULT, "--alias", " " + alias])
+        out = execute(args)
+        self.assertEqual(out["queries"], plan(DEFAULT) + plan(alias))
+        self.assertEqual(out["max_details"], 3)
+        self.assertFalse(out["referrals"])
+        self.assertTrue(self.groups({**BASE, "community": alias})["排除"])
+        with self.assertRaises(ValueError):
+            plan(DEFAULT, aliases=[" "])
+        with self.assertRaises(ValueError):
+            plan(DEFAULT, aliases=["请联系13800000000"])
 
     def test_owner_only_by_default_without_claiming_verified_ownership(self):
         result = rank([BASE], today=TODAY, community=DEFAULT)

@@ -1,0 +1,3 @@
+interface:
+  display_name: "核查与排雷"
+  short_description: "核对说法的原始出处和正反证据，识别同源转载与结论的适用条件"
