@@ -6,6 +6,7 @@
 |---|---|---|
 | [shopping](skills/shopping/SKILL.md) | 核对同款规格、材质和评价，按实际采购量比较含运费的总价，按需记住价格和取舍 | 默认查[淘宝／天猫](sources/taobao/hosts.md)和[拼多多](sources/pinduoduo/hosts.md)。批发加查 [1688](sources/1688/hosts.md)，二手加查[闲鱼](sources/xianyu/hosts.md) |
 | [xhs-rent](skills/xhs-rent/SKILL.md) | 从[片区找小区](skills/xhs-rent/references/communities.md)，再找业主本人出租的线索，跟踪费用，准备[看房和交接](skills/xhs-rent/references/visit.md) | 住建名录和贝壳公开介绍辅助核名。[小红书](sources/xiaohongshu/hosts.md)找帖，明确接受引荐才开启 `--include-referrals` |
+| [social-news](skills/social-news/SKILL.md) | 汇总国内外社媒新闻，合并同源转载，核对新进展和更正。默认看北京时间近 24 小时 | 小红书、知乎、Reddit、X、B 站、YouTube 等可用来源，结合公开网页和原始公告 |
 | [collect](skills/collect/SKILL.md) | 把资料整理成带出处的笔记，按需对照旧笔记，指出新增和更正 | 链接、摘录、图片和 P-LifeLibrary |
 | [investigate](skills/investigate/SKILL.md) | 核查具体说法，追溯同源转载，找出反例和适用条件 | 原始网页、[知乎](sources/zhihu/hosts.md)、小红书、[Reddit](sources/reddit/hosts.md) 和 [X](sources/x/hosts.md) 等。公众号用宿主网页搜索 |
 | [wrap-up](skills/wrap-up/SKILL.md) | 总结这轮改了什么决定、为什么、下一步从哪继续 | 当前对话、指定的交接材料或任务记录 |
@@ -19,6 +20,7 @@
 
 用助手打开仓库，按 [AGENTS.md](AGENTS.md) 选择技能。可以直接这样说。
 
+- “用 social-news 看看国内外社媒过去 24 小时有什么新闻。挑五条，附原始出处，把没核实的单列。”
 - “用 collect 整理这两篇文章。和库里的旧笔记对照，只给我看值得补的内容，先别写。”
 - “用 investigate 查查这款杯子是不是真的能进洗碗机。只看我贴的说明书和评论，找出例外。”
 - “用 wrap-up 给下个对话做个交接。只说上次交接后改变的决定、理由和待办。”
@@ -26,7 +28,7 @@
 - “两个人去杭州，周日晚上要回来。核实末班车，算上去车站的时间和雨天备选。”
 - “看看这个视频里讲到续航的部分。只用已有字幕，给出原始时间点。”
 
-整理、核查和交接默认只在对话里交付。要写入个人知识库时，明确说把哪些内容存入 P-LifeLibrary。
+新闻简报、整理、核查和交接默认只在对话里交付。要写入个人知识库时，明确说把哪些内容存入 P-LifeLibrary。
 
 在仓库根目录使用 Python 3.9+。下列命令都在本机运行，不需要模型密钥、登录或后台服务。
 
@@ -35,6 +37,7 @@
 python3 -B agent.py list
 
 # 只显示技能说明，不会启动模型、访问网页或写入笔记
+python3 -B agent.py skill social-news
 python3 -B agent.py skill collect
 python3 -B agent.py skill investigate
 python3 -B agent.py skill wrap-up
@@ -89,7 +92,7 @@ rg -l -F -g '*.md' -- '人体工学椅' "$library/购物"
 
 - `plan` 和 `route` 只列出步骤。用 `--have` 逐个声明宿主已获准的能力。`doctor` 只检查本地命令和配置，不检查账号或登录状态。
 - 电商来源和知乎支持用 `run --via opencli` 或 `run --via zhihu-cli` 显式执行相应只读动作。知乎 CLI 会识别 macOS 和 Linux 上的官方安装目录，可用 `PERSONAL_AGENT_ZHIHU_CLI` 指定其他绝对路径。调用可能消耗额度，另需 `--allow-metered`。浏览器和 MCP 由宿主操作。小红书沿用[自己的接入流程](sources/xiaohongshu/hosts.md)。
-- 视频标题优先用宿主 WebSearch。B 站 OpenCLI 会打开首页，只有已获准且宿主已阻止媒体请求时才可声明 `--media-blocked`。YouTube 用可选的独立文本读取器，不通过播放页取字幕。两者都支持直接整理给定字幕。
+- 视频标题优先用宿主 WebSearch。获准使用已连接的浏览器会话后，[B 站](sources/bilibili/hosts.md) 可用 `--via opencli-text` 直接读官方元数据和已有字幕，跳过首页和播放页。原有 `--via opencli` 会打开首页，只有宿主已阻止媒体请求时才可声明 `--media-blocked`。YouTube 用可选的独立文本读取器。两者都支持直接整理给定字幕。
 - 现成工具输出交给平台的 `normalize`，按顺序把回执数组交给购物技能的 `prepare`。宿主对照证据核实具体规格、价格条件和评论归属，再运行 `compare`。仅用户给材料时可以直接整理成商品事实，不需要安装外部 CLI。
 - 登录、验证、额度、限流或平台限制会阻止继续访问该来源。空返回、读取不完整、明确没有匹配分别报告。离线回放验证接口和判断规则，不能保证线上页面或账号可用。
 

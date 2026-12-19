@@ -71,7 +71,7 @@ class TargetAndRouteTest(unittest.TestCase):
     def test_read_routes_never_lead_to_the_play_page(self):
         target = f"https://m.bilibili.com/video/{BV}?p=2&vd_source=SECRET&t=30"
         read = bl.routes("read", {"target": target})
-        self.assertEqual([r["via"] for r in read], ["opencli", "manual"])
+        self.assertEqual([r["via"] for r in read], ["opencli", "opencli-text", "manual"])
         self.assertEqual(read[0]["argv"], ["opencli", "bilibili", "subtitle", BV, "--page", "2", "-f", "json"])
         self.assertEqual(bl.routes("read", {"target": BV})[0]["argv"],
                          ["opencli", "bilibili", "subtitle", BV, "-f", "json"])

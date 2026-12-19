@@ -3,6 +3,8 @@
 import io
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import unittest
 from unittest.mock import Mock, patch
@@ -10,6 +12,7 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from core import platforms
+from sources.bilibili import captions as bilibili
 from sources.youtube.captions import _TextClient, _Stopped, available, fetch
 sys.path.pop(0)
 
@@ -20,6 +23,35 @@ SUB = "https://www.youtube.com/api/timedtext?v=" + VIDEO
 
 
 class CaptionGuardTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "optional Node.js reader")
+    def test_bilibili_text_requests_in_mock_tab(self):
+        version = subprocess.check_output(["node", "-v"], text=True, timeout=5)
+        if int(version.lstrip("v").split(".")[0]) < 20:
+            self.skipTest("OpenCLI requires Node.js 20 or later")
+        subprocess.run(["node", str(ROOT / "tests/bilibili_captions.mjs")], check=True, timeout=15)
+
+    def test_bilibili_text_reader_uses_canonical_part_and_no_fallback(self):
+        url = "https://www.bilibili.com/video/BV1234567890/?p=2"
+        params = {"target": url + "&vd_source=SECRET"}
+        track = {"track": "auto", "lang": "ai-zh", "subtitles": [{"start": 1, "end": 3, "text": "字幕"}]}
+        with patch.object(bilibili, "_runtime", return_value=("node", ROOT)), \
+                patch.object(subprocess, "run", return_value=Mock(returncode=0, stdout=json.dumps(track).encode())) as run:
+            result = platforms.execute("bilibili", "read", params, "opencli-text")
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_args.args[0][-2:], ["BV1234567890", "2"])
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["items"][0]["url"], url)
+        self.assertEqual(result["items"][0]["excerpt"], "字幕")
+        self.assertNotIn("SECRET", str(run.call_args) + str(result))
+        platforms.validate_result(result)
+        for code, status in (("NEED_LOGIN", "blocked"), ("NO_CONTENT", "failed"),
+                             ("ACCESS_RESTRICTED", "blocked"), ("TOOL_UNAVAILABLE", "failed")):
+            with self.subTest(code=code), patch.object(bilibili, "fetch", return_value={"error": code}) as read:
+                result = platforms.execute("bilibili", "read", params, "opencli-text")
+                read.assert_called_once_with(url)
+                self.assertEqual((result["status"], result["error"]), (status, {"code": code}))
+                platforms.validate_result(result)
+
     def test_bilibili_pre_navigation_requires_host_media_block(self):
         with patch.object(platforms.subprocess, "run", side_effect=AssertionError("unexpected tool")):
             for action, params in (("search", {"query": "示例讲解"}), ("read", {"target": "BV1234567890"})):

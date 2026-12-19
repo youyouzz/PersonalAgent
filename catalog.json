@@ -85,6 +85,12 @@
       "guide": "SKILL.md",
       "sources": ["xiaohongshu"]
     },
+    "social-news": {
+      "description": "搜集国内外社媒的近期新闻，按事件合并转载，核对新进展、更正和原始出处",
+      "entry": "SKILL.md",
+      "guide": "SKILL.md",
+      "sources": ["xiaohongshu", "zhihu", "reddit", "x", "bilibili", "youtube"]
+    },
     "collect": {
       "description": "把链接、摘录或截图整理成有出处的笔记，对照已有收藏，明确要求后才更新知识库",
       "entry": "SKILL.md",

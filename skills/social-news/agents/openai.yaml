@@ -1,0 +1,3 @@
+interface:
+  display_name: "社媒新闻简报"
+  short_description: "汇总国内外社媒的新进展，合并同源转发，区分已核实的消息和讨论线索"

@@ -7,10 +7,11 @@
 | 动作 | 参数 | 路径（按优先级） | 条目 `scope` |
 |---|---|---|---|
 | `search` | `query` 2–100 字，`limit` 1–20，默认 10 | `host.websearch` → `opencli`（`bilibili search`） | `summary` |
-| `read` | `target` | `opencli`（`bilibili subtitle`）→ `manual` | `body` |
+| `read` | `target` | `opencli`（需宿主拦截媒体）→ `opencli-text`（只读文本）→ `manual` | `body` |
 
 - **`host.websearch`**：宿主自带的网页搜索，查询词为 `site:bilibili.com 关键词`。只看结果列表里的标题、链接、摘要和日期，不打开结果页。
 - **`opencli`**：本机 OpenCLI 借用已连接浏览器里的 B站会话调用接口。执行前，OpenCLI 会让这个浏览器打开 B站首页（不是播放页）。首页会加载图片、脚本和推荐内容，所以会产生流量，也不能排除首页自带的动态素材。`bilibili search` 只请求搜索接口。`bilibili subtitle` 只请求视频信息、播放器字幕列表和字幕 JSON，不请求播放地址或音视频流。
+- **`opencli-text`** 仅供已获准使用当前浏览器会话的字幕任务。它复用 OpenCLI 的浏览器连接和签名模块，在临时标签页打开对应 BV 号的官方 JSON，核对分 P，设置禁止加载媒体的策略，再请求登录状态、字幕列表和首条字幕文本。它不打开首页或播放页，不导出 Cookie，字幕临时地址留在标签页内。完成或出错后关闭临时页。
 - **`manual`**：用户提供或已有的字幕，包括 SRT、WebVTT、逐条字幕和带时间的文字稿。
 - `read` 只读现成字幕，不读简介、评论、弹幕或 B站“AI 总结”。没有字幕就如实报告，不转写，也不下载。
 
@@ -29,11 +30,15 @@
 ```bash
 python3 -B agent.py source bilibili route --action search --query '机械键盘 轴体 对比' --have host.websearch --have opencli
 python3 -B agent.py source bilibili route --action read --target 'https://www.bilibili.com/video/BV1Te5tVide0/?p=2&vd_source=x' --have opencli
+python3 -B agent.py source bilibili doctor
+python3 -B agent.py source bilibili run --action read --target BV1Te5tVide0 --via opencli-text
 python3 -B agent.py source bilibili run --action read --target BV1Te5tVide0 --via opencli --media-blocked
 python3 -B agent.py source bilibili normalize --action read --target BV1Te5tVide0 --via manual < subtitles.json
 ```
 
-- 只有用户允许使用该浏览器会话，且宿主已阻止音视频网络请求时，才能执行 B 站 OpenCLI 搜索或字幕读取。`--media-blocked` 只声明已具备该条件，不能实际拦截流量。没有此声明，`run` 会返回 `not_attempted / POLICY_DENIED`。无法确认时用网页标题搜索和用户提供的字幕。`run` 只执行 `route` 生成的命令。宿主自行调用时，先用 `check-call` 核对 `argv` 与 `route` 给出的完全一致。
+- 两种读取路径都需用户允许使用已连接的浏览器会话。每次只选一条路径。遇到登录、验证、访问限制或限流时停止该来源，不自动切换工具或账号。
+- 已有 BV 号、希望只读文本时，用 `--via opencli-text`。当前适配 npm 安装的 `@jackwener/opencli@2.1.0`、Node.js 20.18.1 及以上和已连接的浏览器扩展。`doctor` 只检查本机依赖文件，不验证登录、扩展连接或字幕可用性。此路径在临时页内自行限制请求，不需要声明全浏览器已拦截媒体。
+- `--via opencli` 会访问首页，只有宿主已阻止音视频请求时才可用。`--media-blocked` 仅声明该条件，没有此声明会返回 `not_attempted / POLICY_DENIED`。宿主自行调用时，先用 `check-call` 核对 `argv` 与 `route` 给出的完全一致。
 - 路由不传 `--lang`，OpenCLI 读视频的第一条字幕轨，回执的 `lang` 是实际读到的语言。需要其他语言时请用户提供字幕。`host.websearch` 和 `manual` 由宿主处理，再用 `normalize` 交回。
 
 ## 4. 交回给 normalize 的内容
@@ -88,7 +93,9 @@ OpenCLI 成功时，把 stdout 的 JSON 原样交回。网页搜索结果和用�
 
 ## 6. 失败时
 
-下表供统一入口参考。
+`opencli-text` 会先核对浏览器登录状态。字幕列表非空时，检查首条轨道的实际地址，单独出现的登录提示不阻断有效字幕。列表为空且有登录要求时返回 `NEED_LOGIN`，无登录要求时返回 `NO_CONTENT`。有效轨道的地址为空时返回 `ACCESS_RESTRICTED`。地址不符合字幕域名和路径规则时停止，不跟随重定向。缺失字幕列表或返回格式异常时记为 `TOOL_ERROR`。
+
+下表适用于原有 `opencli` 命令。
 
 | 上游返回 | 含义 |
 |---|---|
@@ -107,4 +114,4 @@ OpenCLI 成功时，把 stdout 的 JSON 原样交回。网页搜索结果和用�
 
 ## 8. 核对范围
 
-2026-12-19 阅读了本机 OpenCLI 2.1.0 的 `clis/bilibili/search.js`、`subtitle.js`、`utils.js`、`video.js` 和 `summary.js`，以及 `dist/src/registry.js`、`execution.js` 中“带站点域名的 cookie 命令先打开该站首页”的逻辑。只读了源码，未运行 OpenCLI，也未用账号实测。
+2026-12-19 核对了本机 OpenCLI 2.1.0 的首页预导航、浏览器桥接和 B 站命令。用已授权的浏览器会话验证了 `opencli-text` 读取中文自动字幕和返回空字幕列表的情况。常规测试使用模拟响应，不访问 B 站。

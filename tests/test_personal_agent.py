@@ -67,7 +67,7 @@ class PersonalAgentTest(unittest.TestCase):
     def test_instruction_skills_print_their_own_guide_without_personal_data(self):
         self.env["PERSONAL_AGENT_LIFE_LIBRARY"] = str(self.tmp / "missing-library")
         catalog = self.run_json("list")
-        for name in ("collect", "investigate", "wrap-up", "travel", "video-digest"):
+        for name in ("social-news", "collect", "investigate", "wrap-up", "travel", "video-digest"):
             with self.subTest(skill=name):
                 spec = catalog["skills"][name]
                 guide = ROOT / "skills" / name / spec["guide"]
