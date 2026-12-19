@@ -1,5 +1,14 @@
 {
   "schema": "personal-agent/1",
+  "knowledge_bases": {
+    "life-library": {
+      "description": "P-LifeLibrary，用户长期积累的购物、生活、健康和数码经验",
+      "default_path": "../P-LifeLibrary",
+      "env": "PERSONAL_AGENT_LIFE_LIBRARY",
+      "guide": "README.md",
+      "mode": "read-only"
+    }
+  },
   "sources": {
     "xiaohongshu": {
       "description": "小红书站内搜索与读帖，按授权能力选择路径，校验只读调用和来源回执",
@@ -37,6 +46,7 @@
       "description": "默认比较淘宝／天猫和拼多多的同款到手价，核实材质、参数、差评与追评，按需查闲鱼或跟踪价格",
       "entry": "scripts/shop.py",
       "guide": "SKILL.md",
+      "knowledge_bases": ["life-library"],
       "sources": ["taobao", "pinduoduo", "xianyu", "zhihu", "xiaohongshu"]
     },
     "xhs-rent": {

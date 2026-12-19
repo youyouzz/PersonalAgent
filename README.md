@@ -14,7 +14,7 @@
 在仓库根目录使用 Python 3.9+。下列命令都在本机运行，不需要模型密钥、登录或后台服务。
 
 ```sh
-# 看当前有哪些来源和技能
+# 查看已登记的平台源、个人知识库和技能
 python3 -B agent.py list
 
 # 单独使用平台源，为指定能力生成搜索步骤
@@ -35,6 +35,22 @@ python3 -B agent.py skill xhs-rent rank --today 2026-12-18 --budget 5600 < tests
 
 购物样例中，39 元的枕套单列，天猫四件套按 299 + 8 − 30 得到 277 元，与拼多多同款单买价 280.50 元同组。拼多多 257.90 元的券后拼单资格尚未确认，闲鱼缺交付成本，两条都留在待核区。可直接查看[输入样例](tests/fixtures/shopping.json)和[比价流程](skills/shopping/references/workflow.md)。
 
+### 个人生活知识库
+
+[P-LifeLibrary 的查询规则](AGENTS.md#个人生活知识库)适用于选购、生活决策和个人经验回顾。知识库在仓库外独立维护，保存长期笔记。指定任务的跟踪进度仍从[个人记录](#个人记录)读取，现价和库存另向平台核实。
+
+`python3 -B agent.py list` 在 `knowledge_bases.life-library` 下列出配置，不访问个人文件。助手需要有库目录的读取权限。默认使用仓库的同级目录 `P-LifeLibrary`，也可在助手的环境中将 `PERSONAL_AGENT_LIFE_LIBRARY` 设为其他绝对路径。
+
+助手先读库内导航，再用本地文件搜索定位相关笔记。以查找人体工学椅为例，在仓库根目录用 `rg` 只列出匹配的文件名。
+
+```sh
+library="${PERSONAL_AGENT_LIFE_LIBRARY:-../P-LifeLibrary}"
+cat "$library/README.md"
+rg -l -F -g '*.md' -- '人体工学椅' "$library/购物"
+```
+
+查询默认只读，不写入任务历史。目录不可访问或只读到部分资料时，说明限制并继续处理可用材料。只在用户明确要求更新知识库时改动原库，笔记和附件留在库内。
+
 ### 实际读取平台
 
 - `plan` 和 `route` 只列出步骤。用 `--have` 逐个声明宿主已获准的能力。`doctor` 只检查命令是否存在，未检查账号或登录状态。
@@ -46,7 +62,7 @@ python3 -B agent.py skill xhs-rent rank --today 2026-12-18 --budget 5600 < tests
 
 | 目录或文件 | 用途 |
 |---|---|
-| [agent.py](agent.py) 和 [catalog.json](catalog.json) | 统一命令入口，登记平台动作、技能、指南与所用来源 |
+| [agent.py](agent.py) 和 [catalog.json](catalog.json) | 统一命令入口，登记平台动作、个人知识库、技能和指南 |
 | [core/](core/) | [通用平台入口](core/platforms.py)、[能力选择与降级](core/routing.py)、[回执校验与观察编号](core/receipts.py)、[个人工作区](core/workspace.py)、[目录校验](core/catalog.py) |
 | [sources/](sources/) | 每个平台维护自己的读取动作、许可名单、ID 解析和回执格式。见[小红书接入](sources/xiaohongshu/hosts.md) |
 | [skills/](skills/) | 每项任务维护一套判断规则和操作说明。见[购物比价](skills/shopping/references/workflow.md)和[租房跟踪](skills/xhs-rent/references/workflow.md) |
