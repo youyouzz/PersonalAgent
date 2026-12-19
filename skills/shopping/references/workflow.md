@@ -10,9 +10,9 @@ python3 -B scripts/shop.py plan --query '示例 A 四件套' --have opencli --ha
 python3 -B ../../agent.py source taobao route --action sku --target 900000000001 --have host.browser
 ```
 
-`doctor` 只检查命令是否在 PATH。`plan` 默认只在淘宝／天猫和拼多多找商品，每源默认 5 项，最多 10 项。用户想看二手时加 `--include-xianyu`。也可以用 `--city 深圳` 加查同城闲鱼，城市只传给闲鱼。`route` 仅列声明可用的路径，未声明时无可用路径。依次选一个取得所需材料，遇到限制停止。不要把工具自报的“已安装”当作能访问账号或获得调用许可。
+`doctor` 只检查本地命令和配置。`plan` 默认只在淘宝／天猫和拼多多找商品，每源默认 5 项，最多 10 项。用户想看二手时加 `--include-xianyu`。也可以用 `--city 深圳` 加查同城闲鱼，城市只传给闲鱼。`route` 仅列声明可用的路径，未声明时无可用路径。依次选一个取得所需材料，遇到限制停止。不要把工具自报的“已安装”当作能访问账号或获得调用许可。
 
-- 已获准使用 CLI 并希望实查时，将 `route` 换成 `run`、`--have` 换成 `--via`。这会执行一次本地适配器生成的命令。知乎 CLI 会识别官方安装目录，必要时用 `PERSONAL_AGENT_ZHIHU_CLI` 指定绝对路径。没有额度授权就不调用，获准后加 `--allow-metered`。浏览器和 MCP 由宿主执行，可把候选步骤的 JSON 交给相同参数的 `check-call` 校验。
+- 已获准使用 CLI 并希望实查时，将 `route` 换成 `run`、`--have` 换成 `--via`。这会执行本地适配器生成的只读调用。知乎 CLI 会识别官方安装目录，必要时用 `PERSONAL_AGENT_ZHIHU_CLI` 指定绝对路径。没有额度授权就不调用，获准后加 `--allow-metered`。浏览器和 MCP 由宿主执行，可把候选步骤的 JSON 交给相同参数的 `check-call` 校验。
 - 已有工具输出时改用 `normalize --action … --via …`，通过标准输入传入原始 JSON。需要时加 `--exit-code` 和原始 `--observed-at`，默认使用整理时间。浏览器或用户材料的字段见各平台指南。只有页面明确无匹配或明确无评价时可传 `{"empty":true}`。遇阻可传 `{"error":{"code":"NEED_LOGIN"}}`，未执行可传 `{"error":{"code":"SOURCE_STOPPED"}}`。检查回执的 `status`、`missing` 和 `error`，有 JSON 输出不代表查询成功。
 - 小红书沿用[原有入口](../../../sources/xiaohongshu/hosts.md)。不同来源都生成 `source-result/1`。将回执组成数组传给 `prepare`。得到的 `coverage` 保留各动作的成功、缺项和受阻状态。`samples` 是商品评价样本，`reading` 是站外材料。后两者需人工核对出处和规格，不能按关键词直接归给某款产品。
 

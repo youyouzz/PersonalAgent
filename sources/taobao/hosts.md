@@ -4,9 +4,9 @@
 
 ## 1. 动作与路径
 
-先核对当前 OpenCLI 版本提供的淘宝命令。下表对应源码快照 `f0a9f7d`，已核对的 2.1.0 发布包没有 `taobao sku`。缺少该命令时，规格只用已获准的浏览器或用户材料核实。淘宝桌面版的 `taobao-native` 与 `taobao-mcp` 尚未接入这个适配器。
+先核对当前 OpenCLI 版本提供的淘宝命令。下表对应源码快照 `f0a9f7d`，已核对的 2.1.0 发布包没有 `taobao sku`。缺少该命令时，规格只用已获准的浏览器或用户材料核实。
 
-| 动作 | 参数 | OpenCLI（优先） | 浏览器 | 条目 `scope` |
+| 动作 | 参数 | OpenCLI | 浏览器 | 条目 `scope` |
 |---|---|---|---|---|
 | `search` | `query`，`limit` 1–40，默认 10 | `taobao search` | 搜索页 | `card` |
 | `detail` | `target` | `taobao detail` | 商品页 | `detail` |
