@@ -16,7 +16,7 @@ from core import coverage
 SOURCES = ("taobao", "pinduoduo", "xianyu", "zhihu", "1688", "reddit", "x", "bilibili", "youtube", "qqmusic")
 EXECUTABLES = ("opencli", "zhihu-cli")
 EXPLICIT_EMPTY_VIAS = {"manual", "host.browser", "host.websearch"}
-EXPLICIT_EMPTY_ACTIONS = {"search", "reviews"}
+EXPLICIT_EMPTY_ACTIONS = {"search", "reviews", "cart"}
 BLOCK = {"NEED_LOGIN", "CAPTCHA", "RATE_LIMITED", "ACCESS_RESTRICTED", "QUOTA_EXCEEDED"}
 FAIL = {"TIMEOUT", "TOOL_ERROR", "TOOL_UNAVAILABLE", "NO_CONTENT", "NOT_FOUND", "BAD_INPUT"}
 SKIP = {"NO_ROUTE", "SOURCE_STOPPED", "SKIPPED", "POLICY_DENIED"}
@@ -274,6 +274,8 @@ def normalize(source, action, params, via, data, *, observed_at=None, exit_code=
         inputs = module.canonical_input(action, params)
     elif action == "search":
         inputs = dict(params)
+    elif action == "cart":
+        inputs = {"limit": int(params.get("limit") or coverage.DEFAULT_LIMIT)}
     else:
         inputs = {"target": target, **({"limit": params["limit"]} if "limit" in params else {})}
     if action in coverage.LIST_ACTIONS:
@@ -289,7 +291,7 @@ def normalize(source, action, params, via, data, *, observed_at=None, exit_code=
     return result
 
 
-SCOPE = {"search": {"summary", "card"}, "read": {"body"}, "answers": {"summary"},
+SCOPE = {"search": {"summary", "card"}, "read": {"body"}, "answers": {"summary"}, "cart": {"cart"},
          "sku": {"sku"}, "reviews": {"review"}, "detail": {"detail"}}
 
 
@@ -297,7 +299,9 @@ def _validate_items(module, action, items, inputs):
     for item in items:
         if item["scope"] not in SCOPE[action]:
             raise ValueError("平台动作与证据范围不一致")
-        if hasattr(module, "item_id"):
+        if action == "cart":
+            module.validate_cart_item(item)
+        elif hasattr(module, "item_id"):
             if (item["scope"] != module.SCOPE[action] or module.item_id(item["url"]) != item["item_id"]
                     or (action != "search" and module.item_id(inputs["target"]) != item["item_id"])):
                 raise ValueError("商品回执与读取目标不一致")
@@ -331,7 +335,7 @@ def validate_result(raw):
     if hasattr(module, "canonical_input"):
         if raw["input"] != module.canonical_input(action, raw["input"]):
             raise ValueError("回执参数未经规范化")
-    elif action != "search" and raw["input"].get("target") not in [s.get("open") for s in options]:
+    elif action not in ("search", "cart") and raw["input"].get("target") not in [s.get("open") for s in options]:
         raise ValueError("回执目标不是规范链接")
     if any(not isinstance(i, dict) for i in items):
         raise ValueError("回执条目须为对象")
@@ -364,6 +368,8 @@ def validate_result(raw):
         if raw["attempts"] != [attempt]:
             raise ValueError("路径与尝试记录不一致")
     path = (action, via[0] if via else None)
+    if action == "cart" and items and (not isinstance(raw.get("coverage"), dict) or "limit" not in raw["coverage"]):
+        raise ValueError("购物车回执须保留读取范围和上限")
     if status in ("ok", "partial") and "coverage" in raw:
         gaps = module.DESCRIBE.get("gaps", {}).get(action, {}).get(via[0], ())
         if not set(gaps).issubset(missing):

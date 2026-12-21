@@ -23,10 +23,10 @@
       "actions": ["search", "read"]
     },
     "taobao": {
-      "description": "淘宝和天猫商品搜索、详情、具体规格、库存与评价样本",
+      "description": "淘宝和天猫商品搜索、详情、具体规格、库存与评价样本，按需只读淘宝购物车",
       "entry": "adapter.py",
       "guide": "hosts.md",
-      "actions": ["search", "detail", "sku", "reviews"]
+      "actions": ["search", "detail", "sku", "reviews", "cart"]
     },
     "pinduoduo": {
       "description": "拼多多首屏搜索，分开核实单买、拼单、优惠、所选规格和评价",
@@ -85,7 +85,7 @@
       "sources": ["qqmusic"]
     },
     "shopping": {
-      "description": "默认比较淘宝／天猫和拼多多，按需查 1688、闲鱼和海外反馈，跟踪价格及用户明确的取舍",
+      "description": "默认比较淘宝／天猫和拼多多，按需只读淘宝购物车、查 1688、闲鱼和海外反馈，跟踪价格及用户明确的取舍",
       "entry": "scripts/shop.py",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],

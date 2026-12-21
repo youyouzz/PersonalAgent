@@ -14,9 +14,13 @@ def prepare(results):
         src = r["source"]
         coverage.append({k: r[k] for k in ("source", "action", "status", "via", "missing", "error")})
         coverage[-1].update(r.get("coverage", {}))
-        if r["action"] != "search":
+        if r["action"] not in ("search", "cart"):
             coverage[-1]["target"] = r["input"].get("target") or r["input"].get("key")
         for item in r["items"]:
+            if r["action"] == "cart":
+                # No stable product key. Keep these candidates out of offers and price history.
+                reading.append(dict(item, source=src, observed_at=r["observed_at"]))
+                continue
             if src not in MARKETS:
                 # Summaries stay separate from originals. No automatic attribution to a SKU.
                 entry = {k: item[k] for k in ("scope", "title", "excerpt", "key", "url", "date", "source_time",

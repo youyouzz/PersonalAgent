@@ -104,10 +104,14 @@ class MarketSourceTest(unittest.TestCase):
     # ── interface and routes ──────────────────────────────────────────────────
 
     def test_actions_and_route_shapes(self):
-        self.assertEqual(taobao.ACTIONS, ("search", "detail", "sku", "reviews"))
+        self.assertEqual(taobao.ACTIONS, ("search", "detail", "sku", "reviews", "cart"))
         self.assertEqual(xianyu.ACTIONS, ("search", "detail"))
         for name, module in ADAPTERS.items():
             for action in module.ACTIONS:
+                if action == "cart":
+                    self.assertEqual(module.routes(action, {}), [
+                        {"via": "opencli", "argv": ["opencli", "taobao", "cart", "--limit", "10", "-f", "json"]}])
+                    continue
                 params = {"query": "示例 四件套"} if action == "search" else TARGET
                 steps = module.routes(action, params)
                 self.assertEqual([s["via"] for s in steps], ["opencli", "host.browser"])
@@ -153,7 +157,9 @@ class MarketSourceTest(unittest.TestCase):
             (taobao, "search", {"query": "--help"}), (taobao, "search", {"query": "四件套\n--limit"}),
             (taobao, "search", {"query": "x" * 61}), (taobao, "search", {"query": "联系 13800138000"}),
             (taobao, "search", {"query": f"https://item.taobao.com/item.htm?id={ID}"}), (taobao, "search", {"query": "x", "sort": "price"}),
-            (taobao, "add-cart", TARGET), (taobao, "cart", {}), (xianyu, "chat", TARGET), (xianyu, "sku", TARGET),
+            (taobao, "add-cart", TARGET), (taobao, "cart", TARGET), (xianyu, "chat", TARGET), (xianyu, "sku", TARGET),
+            (taobao, "cart", {"query": "x"}), (taobao, "cart", {"limit": 51}), (taobao, "cart", {"limit": 0}),
+            (taobao, "cart", {"city": "深圳"}), (taobao, "cart", {"account": "other"}),
             (taobao, "detail", "not a dict"),
         ]
         for module, action, params in bad:
@@ -267,7 +273,7 @@ class MarketSourceTest(unittest.TestCase):
     def test_empty_or_unreadable_output_is_never_a_zero(self):
         for source, module in ADAPTERS.items():
             for action in module.ACTIONS:
-                params = {"query": "x"} if action == "search" else TARGET
+                params = module.DESCRIBE["example"][action]
                 with self.subTest(source=source, action=action):
                     items, missing = self.parse(source, action, params, [])
                     self.assertEqual(items, [])

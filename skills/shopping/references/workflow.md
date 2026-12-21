@@ -4,10 +4,12 @@
 
 ## 1. 找候选和证据
 
+只有任务涉及淘宝购物车时，单独按[购物车指南](../../../sources/taobao/hosts.md#5-按需只读购物车)读取。`prepare` 将这些条目放入 `reading`，保留 `scope=cart`。它们没有可靠的商品编号，不进入报价或价格跟踪。
+
 ```sh
 python3 -B ../../agent.py source taobao doctor
-python3 -B scripts/shop.py plan --query '示例 A 四件套' --have opencli --have host.browser
-python3 -B ../../agent.py source taobao route --action sku --target 900000000001 --have host.browser
+python3 -B scripts/shop.py plan --local --query '示例 A 四件套' --have opencli --have host.browser
+python3 -B ../../agent.py source taobao route --local --action sku --target 900000000001 --have host.browser
 ```
 
 `doctor` 只检查本地命令和配置。`plan` 默认只在淘宝／天猫和拼多多找商品，每源默认 5 项，最多 10 项。用户想看二手时加 `--include-xianyu`。也可以用 `--city 深圳` 加查同城闲鱼，城市只传给闲鱼。查货源或批量采购时加 `--include-1688`，它不会随闲鱼选项启用。海外使用反馈另加 `--overseas`。Reddit 和 X 的结果放入 `reading`，不加入平台商品和订单评价。`route` 仅列声明可用的路径，未声明时无可用路径。依次选一个取得所需材料，遇到限制停止。不要把工具自报的“已安装”当作能访问账号或获得调用许可。

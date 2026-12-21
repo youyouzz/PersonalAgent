@@ -82,7 +82,7 @@ def _params(module, action, meta):
     if hasattr(module, "describe_params"):
         return module.describe_params(action)
     if hasattr(module, "LIMITS"):  # core.market adapters
-        names = ("query" if action == "search" else "target", "limit")
+        names = market.param_names(action)
         query_len, cap = (1, market.MAX_QUERY), module.LIMITS[action]
     else:
         names = getattr(module, "PARAMS", video.PARAMS)[action]
@@ -138,6 +138,7 @@ def _paths(source, module, action, meta, scope, parts):
     out = {}
     for order, via in enumerate(own if own is not None else _order(module, action, meta), 1):
         spec = {**_PATH_DEFAULTS.get(via, _UNKNOWN_PATH), **meta.get("paths", {}).get(via, {})}
+        spec.update(meta.get("action_paths", {}).get(action, {}).get(via, {}))
         quota = spec.pop("quota", None)
         quota = quota.get(action) if isinstance(quota, dict) else quota
         if source in platforms.SOURCES and (via in platforms.EXECUTABLES or via in readers):

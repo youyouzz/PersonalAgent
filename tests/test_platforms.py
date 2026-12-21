@@ -128,6 +128,63 @@ class SourceBoundaryTest(unittest.TestCase):
         other = platforms.normalize("taobao", "sku", PARAMS, "opencli", SKUS)
         self.assertEqual(len(prepare([blocked, skipped, other])["offers"]), 2)
 
+    def test_cart_is_explicit_and_read_only(self):
+        args = ("--action", "cart", "--limit", "3")
+        self.assertEqual(platforms.plan("taobao", "cart", {}, ["host.browser"])["steps"], [])
+        planned = self.cli("source", "taobao", "route", *args, "--have", "opencli")
+        step, = planned["steps"]
+        self.assertEqual(step["argv"], ["opencli", "taobao", "cart", "--limit", "3", "-f", "json"])
+        check = ("source", "taobao", "check-call", *args)
+        self.assertTrue(self.cli(*check, data=step)["allowed"])
+        for name in ("add-cart", "login", "whoami", "delete"):
+            step["argv"][2] = name
+            self.cli(*check, data=step, fail=True)
+        with patch.object(platforms, "_opencli_reads", return_value=["search", "add-cart"]), \
+                patch.object(platforms.subprocess, "run", side_effect=AssertionError("unexpected call")):
+            self.assertEqual(platforms.execute("taobao", "cart", {}, "opencli")["error"]["code"],
+                             "TOOL_UNAVAILABLE")
+
+    def test_cart_has_no_product_identity_or_ranked_price(self):
+        row = {"index": 1, "title": "示例商品", "spec": "颜色分类：蓝", "shop": "示例店",
+               "price": "￥1,299.00", "buyer": "secret-user", "url": "https://example.org/", "item_id": ID}
+        data = {"ok": True, "data": [row, dict(row, spec="颜色分类：白"), dict(row, title="第三条")]}
+        r = platforms.normalize("taobao", "cart", {"limit": 2}, "opencli", data)
+        self.assertEqual(r["input"], {"limit": 2})
+        self.assertEqual(r["items"][0], {"scope": "cart", "title": "示例商品", "variant": "颜色分类：蓝",
+                                         "price": "1299.00", "shop": "示例店"})
+        self.assertEqual(r["status"], "partial")
+        self.assertEqual(r["missing"], ["item_id", "sku_id", "quantity"])
+        self.assertEqual(r["coverage"], {"limit": 2, "returned": 2, "window": "loaded_rows",
+                                         "stop_reason": "user_limit"})
+        report = compare(prepare([r]))
+        self.assertEqual([i["variant"] for i in report["reading"]], ["颜色分类：蓝", "颜色分类：白"])
+        self.assertFalse(report["groups"] or report["pending"])
+        self.assertNotIn("secret-user", str(r))
+        with self.assertRaises(ValueError):
+            prepare([dict(r, missing=["quantity"])])
+        with self.assertRaises(ValueError):
+            prepare([{k: v for k, v in r.items() if k != "coverage"}])
+        r["items"][0]["item_id"] = ID
+        with self.assertRaises(ValueError):
+            prepare([r])
+
+    def test_cart_missing_fields_empty_and_login(self):
+        def cart(data, via="opencli"):
+            return platforms.validate_result(platforms.normalize("taobao", "cart", {}, via, data))
+        r = cart([{"title": "示例商品", "price": "0"}, {"title": ""}])
+        self.assertEqual(r["coverage"]["stop_reason"], "tool_limit")
+        self.assertEqual(r["coverage"]["limit"], 10)
+        self.assertIsNone(r["items"][0]["price"])
+        self.assertTrue({"cart", "price", "variant", "shop"} <= set(r["missing"]))
+        self.assertEqual(cart([])["status"], "failed")
+        self.assertEqual(cart({"error": {"code": "AUTH_REQUIRED"}})["status"], "blocked")
+        self.assertEqual(cart({"empty": True}, "manual")["status"], "empty")
+        self.assertEqual(cart({"read": ["cart"], "items": [{"title": "示例商品"}]}, "manual")["status"], "partial")
+        with self.assertRaises(ValueError):
+            cart({"items": [{"title": "示例商品", "account": "bad"}]}, "manual")
+        with self.assertRaises(ValueError):
+            cart({"empty": True}, "host.browser")
+
     def test_fabricated_call_rejected(self):
         args = ["--action", "detail", "--target", ID]
         route = self.cli("source", "taobao", "route", *args, "--have", "opencli")["steps"][0]

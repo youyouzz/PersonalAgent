@@ -32,7 +32,7 @@ class DescribeContractTest(unittest.TestCase):
         catalog = load()["sources"]
         self.assertEqual(set(d.SOURCES), set(catalog))
         self.assertEqual(sorted(ALL), sorted((s, a) for s, spec in catalog.items() for a in spec["actions"]))
-        self.assertEqual(len(ALL), 30)
+        self.assertEqual(len(ALL), 31)
         for source, action in ALL:
             with self.subTest(source=source, action=action):
                 out = d.describe(source, action)
@@ -70,6 +70,10 @@ class DescribeContractTest(unittest.TestCase):
         self.assertFalse({"logged_in", "available", "installed"} & set(out["paths"]["opencli"]))
         self.assertEqual(out["paths"]["opencli"]["login"], "required")
         self.assertEqual(d.describe("taobao", "search")["paths"]["opencli"]["login"], "unknown")
+        cart = d.describe("taobao", "cart")
+        self.assertEqual(list(cart["params"]), ["limit"])
+        self.assertEqual(cart["paths"]["opencli"]["login"], "required")
+        self.assertEqual(cart["paths"]["opencli"]["never"], ["item_id", "sku_id", "quantity"])
 
 
 class ParamsMatchValidationTest(unittest.TestCase):

@@ -115,6 +115,8 @@ rg -l -F -g '*.md' -- '人体工学椅' "$library/购物"
 
 ### 实际读取平台
 
+明确要求查看淘宝购物车时，按[购物车指南](sources/taobao/hosts.md#5-按需只读购物车)使用 OpenCLI 的只读动作 `cart`。默认购物搜索不读取购物车，也不把购物车展示价纳入比价。
+
 - 用 `source <平台> describe --action <动作>` 查参数和示例。`paths` 按路径列出执行者、登录要求、额度消耗、可读部分和局限。`local` 的 `true` 表示本机依赖检查通过，`false` 表示确定缺少依赖，`null` 表示无法判断。登录、权限和剩余额度仍需宿主确认。
 - 生成本机步骤时给 `route` 或购物 `plan` 加 `--local`。它只从 `--have` 声明的已授权路径中排除确定不可用的选项，原因见 `preflight`。例如缺少淘宝 SKU 命令时，声明了浏览器才会保留浏览器。为其他机器生成计划时可省略 `--local`。`describe`、`doctor` 和计划命令都不会访问平台。
 - 电商来源和知乎支持用 `run --via opencli` 或 `run --via zhihu-cli` 显式执行相应只读动作。知乎 CLI 会识别 macOS 和 Linux 上的官方安装目录，可用 `PERSONAL_AGENT_ZHIHU_CLI` 指定其他绝对路径。调用可能消耗额度，另需 `--allow-metered`。浏览器和 MCP 由宿主操作。小红书沿用[自己的接入流程](sources/xiaohongshu/hosts.md)。

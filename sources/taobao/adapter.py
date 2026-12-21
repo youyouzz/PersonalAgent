@@ -10,13 +10,17 @@ import re
 from urllib.parse import quote
 
 from core import market
+from core.coverage import DEFAULT_LIMIT
 
 SOURCE = "taobao"
-ACTIONS = ("search", "detail", "sku", "reviews")
-OPTIONAL_OPENCLI = ("sku",)
-READ_WINDOWS = {("reviews", "opencli"): "first_page"}
-LIMITS = {"search": 40, "detail": None, "sku": None, "reviews": 20}
+ACTIONS = ("search", "detail", "sku", "reviews", "cart")
+OPTIONAL_OPENCLI = ("sku", "cart")
+READ_WINDOWS = {("reviews", "opencli"): "first_page", ("cart", "opencli"): "loaded_rows"}
+LIMITS = {"search": 40, "detail": None, "sku": None, "reviews": 20, "cart": 50}
+_CART_GAPS = ("item_id", "sku_id", "quantity")
 PARTS = {
+    "cart": {"cart": "list", "price": ("each", "price"), "variant": ("each", "variant"),
+             "shop": ("each", "shop"), **dict.fromkeys(_CART_GAPS, "declared")},
     "search": {"results": "list"},
     # `taobao detail` lists selectable options but no parameter table.
     "detail": {"title": ("field", "title"), "price": ("field", "price"),
@@ -27,8 +31,9 @@ PARTS = {
     "reviews": {"reviews": "list", "review_dates": ("each", "date"),
                 "negative_reviews": "declared", "followups": "declared"},
 }
-SCOPE = {"search": "card", "detail": "detail", "sku": "sku", "reviews": "review"}
+SCOPE = {"search": "card", "detail": "detail", "sku": "sku", "reviews": "review", "cart": "cart"}
 FIELDS = {
+    "cart": {"title": ("text", 80), "price": "price", "variant": ("text", 40), "shop": ("text", 30)},
     "search": {"title": ("text", 120), "price": "price", "sales": ("text", 30),
                "shop": ("text", 60), "location": ("text", 30)},
     "detail": {"title": ("text", 120), "price": "price", "price_note": ("text", 30),
@@ -44,13 +49,18 @@ REQUIRED = {"search": ("title",), "sku": ("sku_id",), "reviews": ("excerpt",)}
 DESCRIBE = {
     "target": "商品 ID，或 item.taobao.com、detail.tmall.com 等商品页链接。短链和推广链接先展开",
     "example": {"search": {"query": "电热水壶"}, "detail": {"target": "600000000001"},
-                "sku": {"target": "600000000001"}, "reviews": {"target": "600000000001"}},
-    "limit": {"reviews": "最多保留的评价条数。OpenCLI 只读第一页"},
+                "sku": {"target": "600000000001"}, "reviews": {"target": "600000000001"},
+                "cart": {"limit": DEFAULT_LIMIT}},
+    "action_paths": {"cart": {"opencli": {"login": "required"}}},
+    "limit": {"reviews": "最多保留的评价条数。OpenCLI 只读第一页", "cart": "最多返回的购物车条目数"},
     "about": {"search": "卡片价不是到手价", "detail": "price 是标价或起价，比价以 sku 为准",
-              "reviews": "空列表只表示没读到，不代表没有评价或差评"},
-    "gaps": {"detail": {"opencli": ("spec_table",)},
+              "reviews": "空列表只表示没读到，不代表没有评价或差评",
+              "cart": "按需只读购物车。展示价仅作线索，空数组不能证明购物车为空"},
+    "gaps": {"cart": {"opencli": _CART_GAPS, "manual": _CART_GAPS},
+             "detail": {"opencli": ("spec_table",)},
              "reviews": {"opencli": ("negative_reviews", "followups")}},
-    "notes": {"reviews": {"opencli": "只取第一页，不能筛差评或追评",
+    "notes": {"cart": {"opencli": "从已加载的页面文字推断商品，可能截断或错配，无法确认读完"},
+              "reviews": {"opencli": "只取第一页，不能筛差评或追评",
                           "host.browser": "实际打开差评、追评筛选后才能声明这两部分"}},
 }
 _PAGES = {"item.taobao.com": "/item.htm", "detail.tmall.com": "/item.htm",
@@ -99,6 +109,8 @@ def routes(action, params):
     """Read-only calls in priority order: OpenCLI, then the host's browser."""
     p = _params(action, params)
     limit = p.get("limit")
+    if action == "cart":
+        return [{"via": "opencli", "argv": ["opencli", "taobao", "cart", "--limit", str(limit), "-f", "json"]}]
     instruction = _RULES + _READ[action].format(limit=limit)
     if action == "search":
         query = p["query"]
@@ -120,10 +132,41 @@ def parse(action, params, data, via):
     """Return (items, missing) from OpenCLI rows or host material for one action."""
     p = _params(action, params)
     market.check_via(via)
+    if action == "cart":
+        return _cart(p, data, via)
     if via != "opencli":
         return _material(action, p, data)
     rows = market.rows(data)
     return {"search": _search, "detail": _detail, "sku": _sku, "reviews": _reviews}[action](p, rows)
+
+
+def _cart(p, data, via):
+    """OpenCLI 2.1.0 cart.js infers rows from text. Neither index nor title identifies a product."""
+    parts, fields = PARTS["cart"], FIELDS["cart"]
+    if via == "manual":
+        got = market.material(data, set(parts) - set(_CART_GAPS), fields=fields, scope="cart",
+                              resolve=None, limit=p["limit"], list_part="cart", required=("title",))
+        if got is None:
+            return [], []
+        read, rows = got
+        items = [dict(scope="cart", **values) for _, _, values in rows]
+    elif via == "opencli":
+        items, read = [], {"cart"}
+        for row in market.rows(data)[:p["limit"]]:
+            values = {key: market.convert(row.get("spec" if key == "variant" else key), kind,
+                                          strict=False, where=key) for key, kind in fields.items()}
+            if not values["title"]:
+                read.discard("cart")
+                continue
+            items.append(dict(scope="cart", **values))
+    else:
+        raise ValueError("购物车只允许 OpenCLI 或已有材料")
+    return items, market.missing(parts, read, items)
+
+
+def validate_cart_item(item):
+    """Reject invented product identities, links or account data in a replayed cart row."""
+    _cart({"limit": 1}, {"items": [item]}, "manual")
 
 
 def _link(value):

@@ -55,8 +55,14 @@ _LONG_DIGITS = (re.compile(r"[0-9]{11,}"), "长串号码")
 
 # ── parameters ────────────────────────────────────────────────────────────────
 
+def param_names(action):
+    if action == "cart":
+        return ("limit",)
+    return ("query" if action == "search" else "target", "limit")
+
+
 def check_params(action, params, *, actions, limits, city_actions=()):
-    """Validate one call's inputs and return {query | target, city?, limit?}.
+    """Validate one call's inputs and return {query? | target?, city?, limit?}.
 
     `limits` maps each action to its upstream maximum, or None when the action reads one
     item. A limit passed to such an action is range-checked and then has no effect. Any
@@ -67,7 +73,7 @@ def check_params(action, params, *, actions, limits, city_actions=()):
     if not isinstance(params, dict):
         raise ValueError("params 须为字典")
     given = {key: value for key, value in params.items() if value is not None}
-    allowed = {"query" if action == "search" else "target", "limit"}
+    allowed = set(param_names(action))
     if action in city_actions:
         allowed.add("city")
     extra = set(given) - allowed
@@ -78,7 +84,7 @@ def check_params(action, params, *, actions, limits, city_actions=()):
         if "query" not in given:
             raise ValueError("search 需要 query")
         out["query"] = check_query(given["query"])
-    else:
+    elif "target" in allowed:
         if "target" not in given:
             raise ValueError(f"{action} 需要 target（商品 ID 或链接）")
         out["target"] = given["target"]
@@ -415,10 +421,12 @@ def material(data, parts, *, fields, scope, resolve, expected=None, limit=None,
     for row in entries[:limit] if limit else entries:
         if row.get("scope") not in (None, scope):
             raise ValueError(f"条目 scope 须为 {scope}")
-        extra = set(row) - set(fields) - {"item_id", "url", "scope"}
+        extra = set(row) - set(fields) - {"scope"}
+        if resolve is not None:
+            extra -= {"item_id", "url"}
         if extra:
             raise ValueError(f"条目含不接受的字段 {', '.join(sorted(map(str, extra)))}")
-        ident = identity(row, resolve, expected)
+        ident = identity(row, resolve, expected) if resolve is not None else None
         values = {name: convert(row.get(name), kind, strict=True, where=name)
                   for name, kind in fields.items() if row.get(name) is not None}
         absent = [name for name in required if values.get(name) is None]
