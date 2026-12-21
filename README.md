@@ -68,6 +68,12 @@ python3 -B agent.py skill xhs-rent rank --today 2026-12-18 --budget 5600 < tests
 
 购物样例中，39 元的枕套单列，天猫四件套按 299 + 8 − 30 得到 277 元，与拼多多同款单买价 280.50 元同组。拼多多 257.90 元的券后拼单资格尚未确认，闲鱼缺交付成本，两条都留在待核区。可直接查看[输入样例](tests/fixtures/shopping.json)和[比价流程](skills/shopping/references/workflow.md)。
 
+### 本地密钥与公开仓库
+
+克隆后请使用自己的凭据。优先通过系统钥匙串或当前进程的环境变量提供密钥。不要把密钥粘贴到聊天、源码、示例、个人笔记或提交说明里。项目不会自动加载 `.env`。
+
+[`.gitignore`](.gitignore) 会忽略常见的本地凭据文件，但无法保护已经跟踪的文件。安装 [Gitleaks](https://github.com/gitleaks/gitleaks) 后，可在仓库根目录执行 `gitleaks git --staged --redact=100` 检查暂存内容。仓库的[扫描配置](.gitleaks.toml)保留默认规则，并补充了 QQ 音乐密钥格式。发现已公开的密钥时，先在签发平台撤销并更换。
+
 ### QQ 音乐个性化推荐
 
 先用虚构样例离线回放。两条命令都不联网、不留存记录。

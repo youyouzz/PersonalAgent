@@ -1,0 +1,9 @@
+# Keep all built-in detectors and also check QQ Music keys in tracked files.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "qqmusic-api-key"
+description = "QQ Music API key"
+regex = '''(?i)\bqmk-[a-z0-9_-]{20,}\b'''
+keywords = ["qmk-"]

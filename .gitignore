@@ -11,23 +11,44 @@ __pycache__/
 # Secrets, keys and login state. Keep real values out of the repo.
 .env
 .env.*
+*.env
 !.env.example
 .envrc
+.envrc.*
+.dev.vars
+.dev.vars.*
 .netrc
+.npmrc
 .pypirc
 *.pem
 *.key
+*.p8
 *.p12
 *.pfx
+*.jks
 *.keystore
+*.keychain
+*.keychain-db
 id_rsa*
+id_ecdsa*
 id_ed25519*
+# Standalone API key files, including mixed-case names on Linux.
+*[aA][pP][iI][-_][kK][eE][yY]*
+*[aA][pP][iI][kK][eE][yY]*
+keys/
+keys.json
+keys.txt
 *credential*
 *secret*
 *cookie*.json
 *cookies*.txt
 *.token
 token*.json
+*token.json
+*tokens.json
+*token.txt
+*tokens.txt
+auth.json
 *.har
 
 # Local tool and editor config, which may embed API keys or local paths.
