@@ -2,7 +2,7 @@
   "schema": "personal-agent/1",
   "knowledge_bases": {
     "life-library": {
-      "description": "P-LifeLibrary，用户长期积累的购物、生活、健康和数码经验",
+      "description": "P-LifeLibrary，用户的个人经验、收藏研究、理财与宏观经济、生活、健康和数码笔记",
       "default_path": "./P-LifeLibrary",
       "env": "PERSONAL_AGENT_LIFE_LIBRARY",
       "guide": "README.md",
@@ -103,8 +103,15 @@
       "guide": "SKILL.md",
       "sources": ["xiaohongshu", "zhihu", "reddit", "x", "bilibili", "youtube"]
     },
+    "recall": {
+      "description": "跨主题检索个人笔记和收藏，按标签、摘要、小节与全文定位 Markdown 和 CSV 原文",
+      "entry": "scripts/recall.py",
+      "guide": "SKILL.md",
+      "knowledge_bases": ["life-library"],
+      "sources": []
+    },
     "collect": {
-      "description": "把链接、摘录或截图整理成有出处的笔记，对照已有收藏，明确要求后才更新知识库",
+      "description": "对照已有收藏整理笔记，明确要求入库后补标签和摘要并更新知识库索引",
       "entry": "SKILL.md",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
@@ -125,7 +132,7 @@
       "sources": []
     },
     "library-maintenance": {
-      "description": "只读检查个人知识库的断链、重复、导航遗漏和可能过时的资料，按需给出修订预览",
+      "description": "只读检查个人知识库的索引、标签、摘要、断链、重复、导航遗漏和时效",
       "entry": "scripts/audit.py",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],

@@ -1,0 +1,3 @@
+interface:
+  display_name: "检索个人知识库"
+  short_description: "按问题跨目录查找个人笔记与收藏，定位原文小节并区分经验和研究资料"

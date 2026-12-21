@@ -4,25 +4,23 @@ import argparse
 from collections import defaultdict
 import csv
 from datetime import date, timedelta
-import hashlib
 import io
 import json
-import os
 from pathlib import Path
 import posixpath
 import re
-import stat
+import sys
 import unicodedata
 from urllib.parse import unquote
 
-ROOT = Path(__file__).resolve().parents[3]
-NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
-NOTES = {".md": "markdown", ".markdown": "markdown", ".csv": "csv"}
-INDEXES = ("readme.md", "index.md")
-SKIP_DIRS = {".git", ".hg", ".svn"}
-MAX_FILES, MAX_NOTE_BYTES, MIN_BLOCK = 20000, 5 << 20, 30
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-FENCE = re.compile(r"\s*(?:>\s*)*(`{3,}|~{3,})")
+from core.library import (FENCE, LibraryError, digest, hidden, kind_of, locate, scan, read_note,
+                          describe, is_document, index_status, missing, normalize)
+
+INDEXES = ("readme.md", "index.md")
+MIN_BLOCK = 30
+
 ESCAPED = re.compile(r"\\[\\`*_{}\[\]()#+\-.!|<>]")
 CODE = re.compile(r"(`+).+?\1")
 LINK = re.compile(r"!?\[((?:[^\[\]\n]|\[[^\[\]\n]*\])*)\]\(((?:[^()\n]|\([^()\n]*\))*)\)")
@@ -48,118 +46,6 @@ KINDS = (("published", ("发布", "发表", "首发", "出版", "刊发", "修�
                        "收藏于", "摘录", "整理于", "accessed", "retrieved", "recorded", "checked", "as of",
                        "created")))
 NEXT = "以上只是线索。先读 README.md 和相关笔记再判断，修复先给预览，用户明确授权后按 collect 局部修改。"
-
-
-class LibraryError(Exception):
-    """The library root cannot be used. Messages never contain the path."""
-
-
-class Inventory:
-    def __init__(self):
-        self.files, self.dirs, self.links, self.skipped = {}, {""}, set(), {}
-        self.complete = True
-
-    def skip(self, rel, reason):
-        if not hidden(rel):
-            self.skipped.setdefault(rel, reason)
-
-
-def hidden(rel):
-    return any(part.startswith(".") for part in rel.split("/"))
-
-
-def kind_of(rel):
-    return NOTES.get(posixpath.splitext(rel)[1].lower())
-
-
-def read(path):
-    with os.fdopen(os.open(path, os.O_RDONLY | NOFOLLOW), "rb") as handle:
-        return handle.read()
-
-
-def digest(path):
-    sha = hashlib.sha256()
-    with os.fdopen(os.open(path, os.O_RDONLY | NOFOLLOW), "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            sha.update(chunk)
-    return sha.digest()
-
-
-def decode(data):
-    for codec in ("utf-8-sig", "gb18030"):
-        try:
-            return data.decode(codec)
-        except UnicodeDecodeError:
-            pass
-    return None
-
-
-def locate(option=None, environ=None, root=ROOT):
-    """Return (real root, via, guide). An explicit or configured root never falls back."""
-    environ = os.environ if environ is None else environ
-    try:
-        spec = json.loads((root / "catalog.json").read_text(encoding="utf-8"))["knowledge_bases"]["life-library"]
-        name, default, guide = spec["env"], spec["default_path"], spec["guide"]
-    except (OSError, ValueError, KeyError, TypeError):
-        raise LibraryError("无法从 catalog.json 读取 life-library 配置") from None
-    if os.path.isabs(default) or not guide or "/" in guide or guide in (".", ".."):
-        raise LibraryError("catalog.json 的 life-library 须用相对的默认路径，导航须是库根目录下的文件")
-    if option is not None:
-        via, label, raw = "option", "--library", option
-    elif environ.get(name):
-        via, label, raw = "env", "环境变量 " + name, environ[name]
-    else:
-        via, label, raw = "default", "默认入口 " + default, str(root / default)
-    if not os.path.isabs(raw):
-        raise LibraryError(label + " 须为绝对路径，未回退到其他库")
-    try:
-        real = Path(raw).resolve(strict=True)
-        usable = real.is_dir() and os.access(real, os.R_OK | os.X_OK)
-    except (OSError, RuntimeError):
-        usable = False
-    if not usable:
-        raise LibraryError(label + " 指向的目录不存在或无法访问，未回退到其他库")
-    try:
-        if not stat.S_ISREG(os.lstat(real / guide).st_mode):
-            raise OSError
-        read(real / guide)
-    except OSError:
-        raise LibraryError(f"库根目录没有可读的导航 {guide}（不跟随软链接）。确认库根目录后再试，未回退到其他库") from None
-    return str(real), via, guide
-
-
-def scan(root):
-    """Inventory regular files and folders. Symlinks are recorded and never followed."""
-    inv, stack = Inventory(), [("", root)]
-    while stack:
-        base, folder = stack.pop()
-        try:
-            with os.scandir(folder) as found:
-                entries = sorted(found, key=lambda entry: entry.name)
-        except OSError:
-            inv.skip(base or ".", "unreadable")
-            continue
-        for entry in entries:
-            name = unicodedata.normalize("NFC", entry.name)
-            rel = f"{base}/{name}" if base else name
-            try:
-                if entry.is_symlink():
-                    inv.links.add(rel)
-                    inv.skip(rel, "symlink")
-                elif entry.is_dir(follow_symlinks=False):
-                    if name not in SKIP_DIRS:
-                        inv.dirs.add(rel)
-                        stack.append((rel, entry.path))
-                elif entry.is_file(follow_symlinks=False):
-                    if len(inv.files) >= MAX_FILES:
-                        inv.complete = False
-                        stack.clear()
-                        break
-                    inv.files[rel] = (entry.path, entry.stat(follow_symlinks=False).st_size)
-            except OSError:
-                inv.skip(rel, "unreadable")
-    inv.folded = {rel.casefold(): rel for rel in (*inv.files, *inv.dirs) if rel}
-    return inv
 
 
 def nearest_kind(before, after):
@@ -394,22 +280,29 @@ def audit(root, via, guide, today, stale_days, limit):
     copies = {rel for group in same_files for rel in group["files"][1:]}
     broken, targets, blocks, dated = [], defaultdict(list), [], {}
     links = external = 0
+    items, metadata = [], []
+    tag_spellings = defaultdict(lambda: defaultdict(list))
     for rel in notes:
-        path, size = inv.files[rel]
-        if size > MAX_NOTE_BYTES:
-            inv.skip(rel, "too_large")
+        text = read_note(inv, rel)
+        if text is None:
             continue
         try:
-            text = decode(read(path))
-            if text is None:
-                inv.skip(rel, "undecodable")
-                continue
+            if is_document(rel, guide):
+                entry, issues, offset = describe(rel, text)
+                items.append(entry)
+                if issues:
+                    metadata.append({"file": rel, "issues": issues})
+                for tag in entry["tags"]:
+                    tag_spellings[normalize(tag)][tag].append(rel)
+                if offset:
+                    # Keep physical link/record locations and never date a note by a metadata edit.
+                    text = "\n" * offset + "".join(text.splitlines(keepends=True)[offset:])
             if kind_of(rel) == "csv":
                 found_links, (found_blocks, found_dates) = [], read_csv(text)
             else:
                 found_links, found_blocks, found_dates = read_markdown(text)
-        except (OSError, csv.Error):
-            inv.skip(rel, "unreadable")
+        except csv.Error:
+            inv.skip(rel, "invalid_csv")
             continue
         for no, raw in found_links:
             result = check(rel, raw, inv)
@@ -444,6 +337,8 @@ def audit(root, via, guide, today, stale_days, limit):
     }
     counts = {name: len(items) for name, items in sections.items()}
     counts["undated"] = undated
+    variants = [{"files": sorted({rel for group in forms.values() for rel in group}),
+                 "spellings": len(forms)} for forms in tag_spellings.values() if len(forms) > 1]
     return {
         "schema": "library-audit/1",
         "library": {"via": via, "guide": guide, "complete": inv.complete},
@@ -451,6 +346,10 @@ def audit(root, via, guide, today, stale_days, limit):
         "stale_days": stale_days,
         "scanned": {"files": len(visible), "notes": len(dated), "links": links, "external_links": external},
         "counts": counts,
+        "index": {"status": "incomplete" if missing(inv) else index_status(root, items),
+                  "documents": len(items)},
+        "metadata": {"problem_files": len(metadata), "issues": metadata[:limit],
+                     "variant_groups": len(variants), "tag_variants": variants[:limit]},
         **{name: items[:limit] for name, items in sections.items()},
         "next": NEXT,
     }
@@ -472,7 +371,7 @@ def positive(text):
 def main(argv=None):
     cli = argparse.ArgumentParser(
         prog="audit.py", allow_abbrev=False,
-        description="只读检查 P-LifeLibrary：相对链接断链、重复文件和段落、导航可能漏收的笔记、久未复核或晚于今天的日期。"
+        description="只读检查 P-LifeLibrary 的目录索引、标签、摘要、相对链接、重复文件和段落、导航遗漏和日期。"
                     "输出 JSON，只含库内相对路径、行号、日期和计数，不含正文。",
         epilog="默认按 catalog.json 的 life-library 配置定位：环境变量 PERSONAL_AGENT_LIFE_LIBRARY 设为绝对路径时只用它，"
                "否则用仓库根目录下的 ./P-LifeLibrary（可为软链接）。指定的库不可用时报错，不回退。"

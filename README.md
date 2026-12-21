@@ -8,10 +8,11 @@
 | [shopping](skills/shopping/SKILL.md) | 核对同款规格、材质和评价，按实际采购量比较含运费的总价，按需记住价格和取舍 | 默认查[淘宝／天猫](sources/taobao/hosts.md)和[拼多多](sources/pinduoduo/hosts.md)。批发加查 [1688](sources/1688/hosts.md)，二手加查[闲鱼](sources/xianyu/hosts.md) |
 | [xhs-rent](skills/xhs-rent/SKILL.md) | 从[片区找小区](skills/xhs-rent/references/communities.md)，再找业主本人出租的线索，跟踪费用，准备[看房和交接](skills/xhs-rent/references/visit.md) | 住建名录和贝壳公开介绍辅助核名。[小红书](sources/xiaohongshu/hosts.md)找帖，明确接受引荐才开启 `--include-referrals` |
 | [social-news](skills/social-news/SKILL.md) | 汇总国内外社媒新闻，合并同源转载，核对新进展和更正。默认看北京时间近 24 小时 | 小红书、知乎、Reddit、X、B 站、YouTube 等可用来源，结合公开网页和原始公告 |
-| [collect](skills/collect/SKILL.md) | 把资料整理成带出处的笔记，按需对照旧笔记，指出新增和更正 | 链接、摘录、图片和 P-LifeLibrary |
+| [recall](skills/recall/SKILL.md) | 找回旧笔记或收藏，跨主题定位到小节和 CSV 记录 | P-LifeLibrary 实时目录和原文，只读 |
+| [collect](skills/collect/SKILL.md) | 对照旧笔记整理资料，授权入库后维护标签、摘要和索引 | 链接、摘录、图片和 P-LifeLibrary |
 | [investigate](skills/investigate/SKILL.md) | 核查具体说法，追溯同源转载，找出反例和适用条件 | 原始网页、[知乎](sources/zhihu/hosts.md)、小红书、[Reddit](sources/reddit/hosts.md) 和 [X](sources/x/hosts.md) 等。公众号用宿主网页搜索 |
 | [wrap-up](skills/wrap-up/SKILL.md) | 总结这轮改了什么决定、为什么、下一步从哪继续 | 当前对话、指定的交接材料或任务记录 |
-| [library-maintenance](skills/library-maintenance/SKILL.md) | 查断链、重复笔记、导航遗漏和需要复核的旧内容，先给修订建议 | 本地 P-LifeLibrary，只读检查 |
+| [library-maintenance](skills/library-maintenance/SKILL.md) | 检查索引、标签、摘要、断链、重复、导航遗漏和需要复核的旧内容 | 本地 P-LifeLibrary，只读检查 |
 | [travel](skills/travel/SKILL.md) | 安排行程，核对时间、交通、预算、预约和天气备选 | 用户材料、官方信息、公开攻略和亲历帖 |
 | [video-digest](skills/video-digest/SKILL.md) | 读完可用字幕，由助手按主题总结结论、论据、数据、分歧和适用条件 | [B 站](sources/bilibili/hosts.md)、[YouTube](sources/youtube/hosts.md) 和给定字幕 |
 
@@ -22,6 +23,7 @@
 用助手打开仓库，按 [AGENTS.md](AGENTS.md) 选择技能。可以直接这样说。
 
 - “用 social-news 看看国内外社媒过去 24 小时有什么新闻。挑五条，附原始出处，把没核实的单列。”
+- “如果持续降息，我以前怎么考虑退休安排的？只看旧笔记，把假设和做过的决定分开。”
 - “用 collect 整理这两篇文章。和库里的旧笔记对照，只给我看值得补的内容，先别写。”
 - “用 investigate 查查这款杯子是不是真的能进洗碗机。只看我贴的说明书和评论，找出例外。”
 - “用 wrap-up 给下个对话做个交接。只说上次交接后改变的决定、理由和待办。”
@@ -45,6 +47,7 @@ python3 -B agent.py skill investigate
 python3 -B agent.py skill wrap-up
 python3 -B agent.py skill travel
 python3 -B agent.py skill video-digest
+python3 -B agent.py skill recall --help
 python3 -B agent.py skill library-maintenance --help
 
 # 查询接口要求，再按本机具备且获准的能力生成步骤
@@ -97,7 +100,7 @@ python3 -B agent.py skill music-recommend recommend --via qqmusic-api --period m
 
 ### 个人生活知识库
 
-[P-LifeLibrary 的查询规则](AGENTS.md#个人生活知识库)适用于选购、生活决策和个人经验回顾。知识库在仓库外独立维护，保存长期笔记。指定任务的跟踪进度仍从[个人记录](#个人记录)读取，现价和库存另向平台核实。
+[P-LifeLibrary 的查询规则](AGENTS.md#个人生活知识库)适用于研究回顾、理财、经济、宏观趋势、选购和个人决策。知识库在仓库外独立维护，保存长期笔记。指定任务的跟踪进度仍从[个人记录](#个人记录)读取，现价和库存另向平台核实。
 
 `python3 -B agent.py list` 在 `knowledge_bases.life-library` 下列出配置，不访问个人文件。默认入口是仓库根目录下的软链接 `./P-LifeLibrary`。助手需要有原库的读取权限。设置环境变量 `PERSONAL_AGENT_LIFE_LIBRARY` 可优先使用指定的绝对路径。
 
@@ -109,15 +112,25 @@ if [ -f ../P-LifeLibrary/README.md ] && [ ! -e ./P-LifeLibrary ] && [ ! -L ./P-L
 fi
 ```
 
-助手先读库内导航，再用本地文件搜索定位相关笔记。以查找人体工学椅为例，在仓库根目录用 `rg` 只列出匹配的文件名。
+助手先读库内导航，再按 [recall](skills/recall/SKILL.md) 跨目录查找资料。脚本只用 Python 标准库，在内存中生成目录。宿主助手根据问题理解主题、扩展检索词、选择原文和归纳证据。命令行也能独立筛选候选。
 
 ```sh
 library="${PERSONAL_AGENT_LIFE_LIBRARY:-./P-LifeLibrary}"
 cat "$library/README.md"
-rg -l -F -g '*.md' -- '人体工学椅' "$library/购物"
+python3 -B agent.py skill recall index
+python3 -B agent.py skill recall search 退休 降息 租金
+python3 -B agent.py skill recall search --tag 养老
+python3 -B agent.py skill recall search --literal 现金流 --limit 20
+# 将示例路径和行号替换为查询返回的值
+python3 -B agent.py skill recall read '示例/长期计划.md' --line 18 --count 12
+python3 -B agent.py skill library-maintenance
 ```
 
-查询默认只读，不写入任务历史。目录不可访问或只读到部分资料时，说明限制并继续处理可用材料。只在用户明确要求更新知识库时改动原库，笔记和附件留在库内。
+检索会扫描可读的 Markdown 和 CSV，包括未列入导航的文件。根导航、助手规则、隐藏文件、附件和库内软链接不作为检索资料。多词查询取并集，标题、标签和小节优先，正文与 CSV 记录补漏。对较长的中文问句，`related` 标出字词重合的近似候选。使用 `--literal` 可关闭近似匹配。返回行号从 1 开始。结合 `coverage`、`missing`、`metadata_issues` 区分扫描缺口、返回条数限制、标签缺失和未命中。
+
+笔记的标签和一句话摘要随正文保存，详见 [collect 入库格式](skills/collect/SKILL.md#入库时维护检索信息)。旧笔记无须迁移也可检索。CSV 保持原格式，目录只提取相对路径、文件标题和已有的标签列，不保存账单行。可选的 `index.json` 只保存在原库，供其他工具直接读目录。运行 `python3 -B skills/collect/scripts/index.py` 只检查快照。明确授权入库后加 `--write` 生成或刷新快照。查库不依赖快照，手动改过的笔记也能立即找到。
+
+查询默认只读，不写入任务历史。目录不可访问或只读到部分资料时，说明限制并继续处理可用材料。只在用户明确要求更新知识库时改动原库，笔记、附件和真实索引留在库内。
 
 ### 实际读取平台
 
@@ -155,7 +168,7 @@ rg -l -F -g '*.md' -- '人体工学椅' "$library/购物"
 | 目录或文件 | 用途 |
 |---|---|
 | [agent.py](agent.py) 和 [catalog.json](catalog.json) | 统一命令入口，登记平台动作、个人知识库、技能和指南 |
-| [core/](core/) | [通用平台入口](core/platforms.py)、[能力选择与降级](core/routing.py)、[回执校验与观察编号](core/receipts.py)、[个人工作区](core/workspace.py)、[目录校验](core/catalog.py) |
+| [core/](core/) | [通用平台入口](core/platforms.py)、[能力选择与降级](core/routing.py)、[回执校验与观察编号](core/receipts.py)、[个人工作区](core/workspace.py)、[知识库读取与索引](core/library.py)、[目录校验](core/catalog.py) |
 | [sources/](sources/) | 每个平台维护自己的读取动作、许可名单、ID 解析和回执格式。见[小红书接入](sources/xiaohongshu/hosts.md) |
 | [skills/](skills/) | 每项任务维护一套判断规则和操作说明。见[购物比价](skills/shopping/references/workflow.md)和[租房跟踪](skills/xhs-rent/references/workflow.md) |
 | [tests/](tests/) | 离线回归、[测试样例](tests/fixtures/)和[直签多轮回放](tests/scenarios/xhs-rent/README.md) |

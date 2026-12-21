@@ -1,3 +1,3 @@
 interface:
   display_name: "知识库体检"
-  short_description: "在本地查找断链、重复笔记、导航遗漏和需要复核的旧资料，先给修改建议"
+  short_description: "只读检查目录索引、标签和摘要，找出断链、重复、漏收及需要复核的资料"
