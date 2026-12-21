@@ -27,6 +27,8 @@ def checked_results(results, adapters):
             raise ValueError("回执校验前后来源不一致")
         if source in stopped and result["status"] != "not_attempted" and result["via"] != ["manual"]:
             raise ValueError("同一来源受阻后应停止本轮访问")
-        if (result["error"] or {}).get("code") in blocked:
+        if ((result["error"] or {}).get("code") in blocked
+                or (isinstance(result.get("page_info"), dict)
+                    and result["page_info"].get("interruption") in blocked)):
             stopped.add(source)
         yield result

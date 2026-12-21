@@ -1,0 +1,229 @@
+{
+  "library": [
+    {
+      "schema": "source-result/1",
+      "source": "qqmusic",
+      "action": "playlist",
+      "input": {
+        "limit": 1000,
+        "target": "https://i2.y.qq.com/a/playlist/100000001"
+      },
+      "observed_at": "2025-04-05T01:00:00+00:00",
+      "via": [
+        "qqmusic-api"
+      ],
+      "status": "ok",
+      "attempts": [
+        {
+          "via": "qqmusic-api",
+          "result": "ok"
+        }
+      ],
+      "items": [
+        {
+          "scope": "song",
+          "title": "落雨之后",
+          "artist": "样例甲",
+          "mid": "S01",
+          "url": "https://i2.y.qq.com/a/song/S01"
+        }
+      ],
+      "missing": [],
+      "error": null,
+      "coverage": {
+        "returned": 1,
+        "stop_reason": "end_of_list",
+        "limit": 1000
+      },
+      "page_info": {
+        "playlist_id": "100000001",
+        "pages": 1,
+        "returned_raw": 1,
+        "has_more": false,
+        "total": 1
+      }
+    }
+  ],
+  "reports": [
+    {
+      "schema": "source-result/1",
+      "source": "qqmusic",
+      "action": "report",
+      "input": {
+        "period": "month"
+      },
+      "observed_at": "2025-04-05T01:00:00+00:00",
+      "via": [
+        "qqmusic-api"
+      ],
+      "status": "ok",
+      "attempts": [
+        {
+          "via": "qqmusic-api",
+          "result": "ok"
+        }
+      ],
+      "items": [
+        {
+          "scope": "aggregate",
+          "period": "month",
+          "artists": [
+            {
+              "artist": "样例甲",
+              "seconds": 3600
+            }
+          ],
+          "songs": [
+            {
+              "scope": "song",
+              "title": "落雨之后",
+              "artist": "样例甲",
+              "mid": "S01",
+              "url": "https://i2.y.qq.com/a/song/S01",
+              "plays": 7
+            }
+          ],
+          "genres": [
+            {
+              "name": "爵士",
+              "count": 32
+            }
+          ]
+        }
+      ],
+      "missing": [],
+      "error": null,
+      "coverage": {
+        "returned": 1,
+        "stop_reason": "unknown"
+      }
+    }
+  ],
+  "candidates": [
+    {
+      "schema": "source-result/1",
+      "source": "qqmusic",
+      "action": "daily",
+      "input": {
+        "limit": 30
+      },
+      "observed_at": "2025-04-05T01:00:00+00:00",
+      "via": [
+        "qqmusic-api"
+      ],
+      "status": "ok",
+      "attempts": [
+        {
+          "via": "qqmusic-api",
+          "result": "ok"
+        }
+      ],
+      "items": [
+        {
+          "scope": "song",
+          "title": "落雨之后",
+          "artist": "样例甲",
+          "mid": "S01",
+          "url": "https://i2.y.qq.com/a/song/S01"
+        },
+        {
+          "scope": "song",
+          "title": "潮汐慢板",
+          "artist": "样例乙",
+          "mid": "S02",
+          "url": "https://i2.y.qq.com/a/song/S02"
+        },
+        {
+          "scope": "song",
+          "title": "青苔",
+          "artist": "样例甲",
+          "mid": "S03",
+          "url": "https://i2.y.qq.com/a/song/S03"
+        },
+        {
+          "scope": "song",
+          "title": "日光",
+          "artist": "样例丙",
+          "mid": "S04",
+          "url": "https://i2.y.qq.com/a/song/S04"
+        }
+      ],
+      "missing": [],
+      "error": null,
+      "coverage": {
+        "returned": 4,
+        "stop_reason": "unknown",
+        "limit": 30
+      }
+    },
+    {
+      "schema": "source-result/1",
+      "source": "qqmusic",
+      "action": "radio",
+      "input": {
+        "limit": 30
+      },
+      "observed_at": "2025-04-05T01:00:00+00:00",
+      "via": [
+        "qqmusic-api"
+      ],
+      "status": "ok",
+      "attempts": [
+        {
+          "via": "qqmusic-api",
+          "result": "ok"
+        }
+      ],
+      "items": [
+        {
+          "scope": "song",
+          "title": "潮汐慢板",
+          "artist": "样例乙",
+          "mid": "S02",
+          "url": "https://i2.y.qq.com/a/song/S02"
+        },
+        {
+          "scope": "song",
+          "title": "落雨之后 (Live)",
+          "artist": "样例甲",
+          "mid": "S05",
+          "url": "https://i2.y.qq.com/a/song/S05"
+        },
+        {
+          "scope": "song",
+          "title": "映月窗",
+          "artist": "样例丁",
+          "mid": "S06",
+          "url": "https://i2.y.qq.com/a/song/S06"
+        }
+      ],
+      "missing": [],
+      "error": null,
+      "coverage": {
+        "returned": 3,
+        "stop_reason": "unknown",
+        "limit": 30
+      }
+    }
+  ],
+  "notes": {
+    "S02": {
+      "scenes": [
+        "深夜"
+      ],
+      "genres": [
+        "爵士"
+      ],
+      "similar_to": [
+        "S01"
+      ],
+      "basis": "示例用户提到两曲都以轻柔钢琴为主"
+    },
+    "S06": {
+      "scenes": [
+        "深夜"
+      ],
+      "basis": "示例用户将它列入夜间主题歌单"
+    }
+  }
+}

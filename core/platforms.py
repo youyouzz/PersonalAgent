@@ -13,9 +13,10 @@ import sys
 
 from core import coverage
 
-SOURCES = ("taobao", "pinduoduo", "xianyu", "zhihu", "1688", "reddit", "x", "bilibili", "youtube")
+SOURCES = ("taobao", "pinduoduo", "xianyu", "zhihu", "1688", "reddit", "x", "bilibili", "youtube", "qqmusic")
 EXECUTABLES = ("opencli", "zhihu-cli")
 EXPLICIT_EMPTY_VIAS = {"manual", "host.browser", "host.websearch"}
+EXPLICIT_EMPTY_ACTIONS = {"search", "reviews"}
 BLOCK = {"NEED_LOGIN", "CAPTCHA", "RATE_LIMITED", "ACCESS_RESTRICTED", "QUOTA_EXCEEDED"}
 FAIL = {"TIMEOUT", "TOOL_ERROR", "TOOL_UNAVAILABLE", "NO_CONTENT", "NOT_FOUND", "BAD_INPUT"}
 SKIP = {"NO_ROUTE", "SOURCE_STOPPED", "SKIPPED", "POLICY_DENIED"}
@@ -152,6 +153,8 @@ def local_check(source, action, via, params=None, *, argv=None):
             ready = bool(reader.available())
         except (OSError, ValueError, TypeError, KeyError, ImportError):  # not proof either way
             return result(None, f"无法判断可选阅读器 {via} 是否可用")
+        if hasattr(reader, "LOCAL_NOTE"):
+            return result(ready, reader.LOCAL_NOTE)
         return result(True, f"可选阅读器 {via} 已安装") if ready else \
             result(False, f"可选阅读器 {via} 未安装或版本不符")
     if via == "zhihu-cli":
@@ -241,12 +244,16 @@ def normalize(source, action, params, via, data, *, observed_at=None, exit_code=
         data = data["result"]
     module = adapter(source)
     code = _error(module, data, exit_code, via)
+    if not code and hasattr(module, "prepare_read"):
+        data = module.prepare_read(action, params, data, via)
+        code = _error(module, data, exit_code, via)
     items, missing = [], []
     if code in SKIP:
         status = "not_attempted"
     elif code:
         status = "blocked" if code in BLOCK else "failed"
-    elif via in EXPLICIT_EMPTY_VIAS and action in ("search", "reviews") and data == {"empty": True}:
+    elif ((via in EXPLICIT_EMPTY_VIAS and action in EXPLICIT_EMPTY_ACTIONS and data == {"empty": True})
+          or ((action, via) in getattr(module, "EMPTY_PATHS", ()) and data.get("empty") is True)):
         status = "empty"
     else:
         if isinstance(data, dict) and data.get("ok") is True and "data" in data:
@@ -263,7 +270,9 @@ def normalize(source, action, params, via, data, *, observed_at=None, exit_code=
         missing = missing or [action]
     # Keep a canonical target only. Raw input URLs can contain tracking and session tokens.
     target = next((s["open"] for s in options if s.get("open")), None)
-    if action == "search":
+    if hasattr(module, "canonical_input"):
+        inputs = module.canonical_input(action, params)
+    elif action == "search":
         inputs = dict(params)
     else:
         inputs = {"target": target, **({"limit": params["limit"]} if "limit" in params else {})}
@@ -275,11 +284,33 @@ def normalize(source, action, params, via, data, *, observed_at=None, exit_code=
               "attempts": [] if skipped else [attempt], "items": items, "missing": missing,
               "error": {"code": code} if code else None}
     result["coverage"] = coverage.observed(result, via, data, module)
+    if hasattr(module, "read_metadata") and not code:
+        result.update(module.read_metadata(data))
     return result
 
 
 SCOPE = {"search": {"summary", "card"}, "read": {"body"}, "answers": {"summary"},
          "sku": {"sku"}, "reviews": {"review"}, "detail": {"detail"}}
+
+
+def _validate_items(module, action, items, inputs):
+    for item in items:
+        if item["scope"] not in SCOPE[action]:
+            raise ValueError("平台动作与证据范围不一致")
+        if hasattr(module, "item_id"):
+            if (item["scope"] != module.SCOPE[action] or module.item_id(item["url"]) != item["item_id"]
+                    or (action != "search" and module.item_id(inputs["target"]) != item["item_id"])):
+                raise ValueError("商品回执与读取目标不一致")
+        else:
+            resolve = module.resolve
+            ref = resolve(item["url"])
+            if (ref["key"] != item["key"] or ref["url"] != item["url"]
+                    or item["scope"] == "card" or (action == "read" and
+                    resolve(inputs["target"])["key"] != item["key"])):
+                raise ValueError("内容回执与原文链接不一致")
+            for field in ("origin", "cites"):
+                if field in item and resolve(item[field])["url"] != item[field]:
+                    raise ValueError("引用和上文须使用同一平台的规范链接")
 
 
 def validate_result(raw):
@@ -296,28 +327,18 @@ def validate_result(raw):
     permitted = {s["via"] for s in options} | {"manual"}
     if any(v not in permitted for v in via):
         raise ValueError("回执路径不属于该动作")
-    if action != "search" and raw["input"].get("target") not in [s.get("open") for s in options]:
+    module = adapter(source)
+    if hasattr(module, "canonical_input"):
+        if raw["input"] != module.canonical_input(action, raw["input"]):
+            raise ValueError("回执参数未经规范化")
+    elif action != "search" and raw["input"].get("target") not in [s.get("open") for s in options]:
         raise ValueError("回执目标不是规范链接")
     if any(not isinstance(i, dict) for i in items):
         raise ValueError("回执条目须为对象")
-    module = adapter(source)
-    for item in items:
-        if item["scope"] not in SCOPE[action]:
-            raise ValueError("平台动作与证据范围不一致")
-        if hasattr(module, "item_id"):
-            if (item["scope"] != module.SCOPE[action] or module.item_id(item["url"]) != item["item_id"]
-                    or (action != "search" and module.item_id(raw["input"]["target"]) != item["item_id"])):
-                raise ValueError("商品回执与读取目标不一致")
-        else:
-            resolve = module.resolve
-            ref = resolve(item["url"])
-            if (ref["key"] != item["key"] or ref["url"] != item["url"]
-                    or item["scope"] == "card" or (action == "read" and
-                    resolve(raw["input"]["target"])["key"] != item["key"])):
-                raise ValueError("内容回执与原文链接不一致")
-            for field in ("origin", "cites"):
-                if field in item and resolve(item[field])["url"] != item[field]:
-                    raise ValueError("引用和上文须使用同一平台的规范链接")
+    if hasattr(module, "validate_receipt"):
+        module.validate_receipt(raw)
+    else:
+        _validate_items(module, action, items, raw["input"])
     error = raw["error"]
     if error is not None and (not isinstance(error, dict) or error.keys() != {"code"}):
         raise ValueError("错误字段只能保留错误码")
@@ -325,8 +346,10 @@ def validate_result(raw):
         if items or not error or error["code"] not in {"blocked": BLOCK, "failed": FAIL, "not_attempted": SKIP}[status]:
             raise ValueError("失败或受阻回执不应夹带结果")
     elif status == "empty":
-        if action not in ("search", "reviews") or items or error or len(via) != 1 or via[0] not in EXPLICIT_EMPTY_VIAS:
-            raise ValueError("仅读取来源明确无匹配或无评价时可标空")
+        if (items or error or len(via) != 1 or not (
+                (action in EXPLICIT_EMPTY_ACTIONS and via[0] in EXPLICIT_EMPTY_VIAS)
+                or (action, via[0]) in getattr(module, "EMPTY_PATHS", ()))):
+            raise ValueError("只有来源明确显示列表为空时可标空")
     elif status not in ("ok", "partial") or not items or error or bool(missing) != (status == "partial"):
         raise ValueError("结果状态与缺项不一致")
     if status == "not_attempted":
@@ -421,7 +444,10 @@ def execute(source, action, params, via, *, allow_metered=False, media_blocked=F
         return normalize(source, action, params, via, {"error": "POLICY_DENIED"})
     if selected and reader:
         try:
-            data = reader.fetch(selected["open"])
+            if hasattr(reader, "fetch_request"):
+                data = reader.fetch_request(action, selected["params"])
+            else:
+                data = reader.fetch(selected["open"])
             result = normalize(source, action, params, via, data)
         except (ValueError, TypeError, KeyError, IndexError, OverflowError):
             return normalize(source, action, params, via, {"error": "TOOL_ERROR"})
@@ -500,13 +526,16 @@ def source_main(source, argv):
     commands.add_parser("doctor", help="检查本地命令、清单和可选依赖，不登录或联网")
     info = commands.add_parser("describe", help="查看动作参数、读取范围、登录与额度要求和本机依赖")
     info.add_argument("--action", choices=adapter(source).ACTIONS, required=True)
+    extra = getattr(adapter(source), "EXTRA_PARAMS", {})
     for cmd in ("route", "normalize", "run", "check-call"):
         op = commands.add_parser(cmd, allow_abbrev=False)
         op.add_argument("--action", choices=adapter(source).ACTIONS, required=True)
         op.add_argument("--query")
         op.add_argument("--target")
         op.add_argument("--city")
-        op.add_argument("--limit", type=int, help=f"默认 {coverage.DEFAULT_LIMIT} 项，具体含义见 describe")
+        op.add_argument("--limit", type=int, help="默认值和单位见 describe")
+        for name, choices in extra.items():
+            op.add_argument("--" + name, choices=choices)
         if cmd == "route":
             op.add_argument("--have", action="append", default=[], help="已获准的读取路径，可重复")
             op.add_argument("--local", action="store_true", help="排除本机确定缺少的工具和子命令")
@@ -533,7 +562,8 @@ def source_main(source, argv):
     if for_digest and a.action != "read":
         cli.error("--for-digest 只接受已有字幕，不能用搜索结果生成视频总结")
     try:
-        params = {k: v for k, v in vars(a).items() if k in ("query", "target", "city", "limit") and v is not None}
+        params = {k: v for k, v in vars(a).items()
+                  if k in ("query", "target", "city", "limit", *extra) and v is not None}
         if a.command == "doctor":
             out = doctor(source)
         elif a.command == "describe":

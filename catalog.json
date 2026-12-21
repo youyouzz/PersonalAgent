@@ -10,6 +10,12 @@
     }
   },
   "sources": {
+    "qqmusic": {
+      "description": "QQ 音乐只读搜索、指定歌单、个人听歌报告和推荐",
+      "entry": "adapter.py",
+      "guide": "hosts.md",
+      "actions": ["search", "playlist", "report", "daily", "radio", "ai-playlists"]
+    },
     "xiaohongshu": {
       "description": "小红书站内搜索与读帖，按授权能力选择路径，校验只读调用和来源回执",
       "entry": "xhs_source.py",
@@ -72,6 +78,12 @@
     }
   },
   "skills": {
+    "music-recommend": {
+      "description": "从歌单和听歌报告分析音乐偏好，按场景筛选、去重和推荐曲目",
+      "entry": "scripts/music.py",
+      "guide": "SKILL.md",
+      "sources": ["qqmusic"]
+    },
     "shopping": {
       "description": "默认比较淘宝／天猫和拼多多，按需查 1688、闲鱼和海外反馈，跟踪价格及用户明确的取舍",
       "entry": "scripts/shop.py",

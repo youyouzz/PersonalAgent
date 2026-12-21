@@ -4,6 +4,7 @@
 
 | 技能 | 任务 | 材料或平台 |
 |---|---|---|
+| [music-recommend](skills/music-recommend/SKILL.md) | 对照收藏和听歌报告，筛选歌曲、按场景推荐，排除已知收藏与重复版本 | [QQ 音乐官方接口与用户材料](sources/qqmusic/hosts.md)，仅按需读取，不写入账号 |
 | [shopping](skills/shopping/SKILL.md) | 核对同款规格、材质和评价，按实际采购量比较含运费的总价，按需记住价格和取舍 | 默认查[淘宝／天猫](sources/taobao/hosts.md)和[拼多多](sources/pinduoduo/hosts.md)。批发加查 [1688](sources/1688/hosts.md)，二手加查[闲鱼](sources/xianyu/hosts.md) |
 | [xhs-rent](skills/xhs-rent/SKILL.md) | 从[片区找小区](skills/xhs-rent/references/communities.md)，再找业主本人出租的线索，跟踪费用，准备[看房和交接](skills/xhs-rent/references/visit.md) | 住建名录和贝壳公开介绍辅助核名。[小红书](sources/xiaohongshu/hosts.md)找帖，明确接受引荐才开启 `--include-referrals` |
 | [social-news](skills/social-news/SKILL.md) | 汇总国内外社媒新闻，合并同源转载，核对新进展和更正。默认看北京时间近 24 小时 | 小红书、知乎、Reddit、X、B 站、YouTube 等可用来源，结合公开网页和原始公告 |
@@ -27,6 +28,7 @@
 - “我想住高新园站附近，先列小区，选出通勤方便的，再去小红书找一手房东。”
 - “两个人去杭州，周日晚上要回来。核实末班车，算上去车站的时间和雨天备选。”
 - “总结这两条视频，讲清续航差异有多大、怎么测的、什么条件下结论会变。”
+- “根据我的 QQ 音乐月报、每日推荐和猜你喜欢挑 30 首，每位歌手最多两首。没有读到收藏就注明。”
 
 新闻简报、整理、核查和交接默认只在对话里交付。要写入个人知识库时，明确说把哪些内容存入 P-LifeLibrary。
 
@@ -65,6 +67,27 @@ python3 -B agent.py skill xhs-rent rank --today 2026-12-18 --budget 5600 < tests
 ```
 
 购物样例中，39 元的枕套单列，天猫四件套按 299 + 8 − 30 得到 277 元，与拼多多同款单买价 280.50 元同组。拼多多 257.90 元的券后拼单资格尚未确认，闲鱼缺交付成本，两条都留在待核区。可直接查看[输入样例](tests/fixtures/shopping.json)和[比价流程](skills/shopping/references/workflow.md)。
+
+### QQ 音乐个性化推荐
+
+先用虚构样例离线回放。两条命令都不联网、不留存记录。
+
+```sh
+python3 -B agent.py skill music-recommend profile < tests/fixtures/qqmusic/demo.json
+python3 -B agent.py skill music-recommend rank --scene 深夜 --strict-scene --count 3 < tests/fixtures/qqmusic/demo.json
+```
+
+在线查询按[接入指南](sources/qqmusic/hosts.md)配置进程环境变量 `QQMUSIC_API_KEY` 或 macOS 钥匙串，并逐项确认授权。以下示例只读月报、每日推荐和电台。要排除收藏，另用 `--playlist` 指定作为收藏的歌单 ID 或完整链接。可用 `--candidate-playlist` 提供候选，两种用途分开。没有提供「我喜欢」时，不承诺推荐曲目全部未收藏。
+
+```sh
+python3 -B agent.py source qqmusic describe --action report
+python3 -B agent.py source qqmusic describe --action daily
+python3 -B agent.py source qqmusic describe --action radio
+python3 -B agent.py skill music-recommend plan --local --have qqmusic-api --period month --daily --radio
+python3 -B agent.py skill music-recommend recommend --via qqmusic-api --period month --daily --radio --count 30
+```
+
+详见[排序、场景注释及回放](skills/music-recommend/references/workflow.md)。这里的 collect 子命令仅把指定数据的回执输出到标准输出。个人音乐数据不写入知识库或仓库。
 
 ### 个人生活知识库
 
@@ -115,7 +138,7 @@ rg -l -F -g '*.md' -- '人体工学椅' "$library/购物"
 | `user_limit` | 已达到本次请求的条数上限，是否还有更多未知 |
 | `tool_limit` | 工具限制了范围，如淘宝评价第一页或拼多多搜索首屏 |
 | `host_cutoff` | 宿主明确报告了截断 |
-| `end_of_list` | 有明确的末页信号，目前仅用于知乎 CLI 回答列表。回答仍然是摘要 |
+| `end_of_list` | 有明确的末页信号。知乎 CLI 回答仍然是摘要，QQ 音乐歌单还要核对页序和总数 |
 | `unknown` | 没有足够信息解释停止原因 |
 | `empty`、`blocked`、`failed`、`not_attempted` | 分别表示确认空结果、受阻、失败、未执行。后三者都不能解释成零匹配 |
 
