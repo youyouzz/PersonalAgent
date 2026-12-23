@@ -2,7 +2,7 @@
 
 DEFAULT_LIMIT = 10
 LIST_ACTIONS = {"search", "answers", "reviews", "cart", "playlist", "daily", "radio", "ai-playlists",
-                "hotels", "flights", "trains"}
+                "hotels", "flights", "trains", "statements"}
 TERMINAL = {"empty", "blocked", "failed", "not_attempted"}
 REASONS = {"unknown", "user_limit", "tool_limit", "host_cutoff", "end_of_list"}
 HOST_READERS = {"manual", "host.browser", "host.websearch", "host.vision"}

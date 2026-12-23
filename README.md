@@ -4,6 +4,7 @@
 
 | 技能 | 任务 | 材料或平台 |
 |---|---|---|
+| [search](skills/search/SKILL.md) | 根据需要的证据选择一个来源，有缺口再补查 | 宿主网页、[AnySearch](sources/anysearch/hosts.md)、[Exa](sources/exa/hosts.md)、[Wikidata](sources/wikidata/hosts.md) 和既有平台 |
 | [macro-analysis](skills/macro-analysis/SKILL.md) | 先读本地数据，再增量更新中国宏观指标，分析人民币、美元和港元回报，复核历史预测 | 外汇局、央行、财政部、统计局及附表中的海关数据 |
 | [music-recommend](skills/music-recommend/SKILL.md) | 对照收藏和听歌报告，筛选歌曲、按场景推荐，排除已知收藏与重复版本 | [QQ 音乐官方接口与用户材料](sources/qqmusic/hosts.md)，仅按需读取，不写入账号 |
 | [shopping](skills/shopping/SKILL.md) | 核对同款规格、材质和评价，按实际采购量比较含运费的总价，按需记住价格和取舍 | 默认查[淘宝／天猫](sources/taobao/hosts.md)和[拼多多](sources/pinduoduo/hosts.md)。批发加查 [1688](sources/1688/hosts.md)，二手加查[闲鱼](sources/xianyu/hosts.md) |
@@ -11,7 +12,7 @@
 | [social-news](skills/social-news/SKILL.md) | 汇总国内外社媒新闻，合并同源转载，核对新进展和更正。默认看北京时间近 24 小时 | 小红书、知乎、Reddit、X、B 站、YouTube 等可用来源，结合公开网页和原始公告 |
 | [recall](skills/recall/SKILL.md) | 找回旧笔记或收藏，跨主题定位到小节和 CSV 记录 | P-LifeLibrary 实时目录和原文，只读 |
 | [collect](skills/collect/SKILL.md) | 对照旧笔记整理资料，授权入库后维护标签、摘要和索引 | 链接、摘录、图片和 P-LifeLibrary |
-| [investigate](skills/investigate/SKILL.md) | 核查具体说法，追溯同源转载，找出反例和适用条件 | 原始网页、[知乎](sources/zhihu/hosts.md)、小红书、[Reddit](sources/reddit/hosts.md) 和 [X](sources/x/hosts.md) 等。公众号用宿主网页搜索 |
+| [investigate](skills/investigate/SKILL.md) | 核查具体说法，追溯同源转载，找出反例和适用条件 | 原始网页、[知乎](sources/zhihu/hosts.md)、小红书、[Reddit](sources/reddit/hosts.md) 和 [X](sources/x/hosts.md) 等 |
 | [wrap-up](skills/wrap-up/SKILL.md) | 总结这轮改了什么决定、为什么、下一步从哪继续 | 当前对话、指定的交接材料或任务记录 |
 | [library-maintenance](skills/library-maintenance/SKILL.md) | 检查索引、标签、摘要、断链、重复、导航遗漏和需要复核的旧内容 | 本地 P-LifeLibrary，只读检查 |
 | [travel](skills/travel/SKILL.md) | 安排行程，核对时间、交通、预算、预约和天气备选 | [携程集团 Trip.com 国际站](sources/trip/hosts.md)只读查酒店、机票、火车票和租车报价，结合用户材料、官方信息和亲历帖 |
@@ -72,6 +73,22 @@ python3 -B agent.py skill xhs-rent rank --today 2026-12-18 --budget 5600 < tests
 ```
 
 购物样例中，39 元的枕套单列，天猫四件套按 299 + 8 − 30 得到 277 元，与拼多多同款单买价 280.50 元同组。拼多多 257.90 元的券后拼单资格尚未确认，闲鱼缺交付成本，两条都留在待核区。可直接查看[输入样例](tests/fixtures/shopping.json)和[比价流程](skills/shopping/references/workflow.md)。
+
+### 公开搜索
+
+自然提问即可。助手按 [search](skills/search/SKILL.md) 识别证据类型，规划器按本轮获准的路径选一处。一般问题默认查宿主网页，找相关研究优先 Exa，查论文题名、影视资料或公众号线索优先 AnySearch，消歧和结构化关系优先 Wikidata。用户指定的来源、离线范围和个人知识库规则优先。
+
+```sh
+# 只做本机规划，不联网
+python3 -B agent.py skill search plan --local --intent research --query "城市绿地降温 实地研究" --have host.websearch,exa-mcp
+python3 -B agent.py skill search plan --local --intent research --query "城市绿地降温 实地研究" --tried exa --gap blocked --have host.websearch
+
+# 实际查询公开实体，仅在已获准时执行
+python3 -B agent.py source wikidata describe --action search
+python3 -B agent.py skill search run --local --intent entity --query 上海 --have wikidata-mcp --limit 3
+```
+
+三条新路径可由宿主连接官方远程 MCP，也可由本机 Python 标准库直连。两种入口共用服务和匿名限额，同一查询只执行一次。连接地址及客户端标识见各来源指南。无需密钥，遇限流就停止该来源。脚本只执行选中的一次匿名检索，其他来源交回宿主执行。结果中的摘要只作线索。
 
 ### 宏观经济与换汇
 

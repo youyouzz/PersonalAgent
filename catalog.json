@@ -10,6 +10,24 @@
     }
   },
   "sources": {
+    "anysearch": {
+      "description": "AnySearch 匿名垂直搜索和公开网页线索，按领域核对结果是否符合范围",
+      "entry": "adapter.py",
+      "guide": "hosts.md",
+      "actions": ["search"]
+    },
+    "exa": {
+      "description": "Exa 匿名检索相关研究、相似观点及深度文章，返回原始链接和摘要",
+      "entry": "adapter.py",
+      "guide": "hosts.md",
+      "actions": ["search"]
+    },
+    "wikidata": {
+      "description": "Wikidata 匿名检索实体、消歧并查询结构化属性与关系",
+      "entry": "adapter.py",
+      "guide": "hosts.md",
+      "actions": ["search", "statements"]
+    },
     "trip": {
       "description": "携程集团 Trip.com 国际站，只读查询酒店、机票、火车票和租车报价",
       "entry": "adapter.py",
@@ -84,6 +102,13 @@
     }
   },
   "skills": {
+    "search": {
+      "description": "按问题选择一个检索入口，默认宿主网页，有具体缺口再补查，合并同源链接",
+      "entry": "scripts/search.py",
+      "guide": "SKILL.md",
+      "knowledge_bases": ["life-library"],
+      "sources": ["anysearch", "exa", "wikidata", "xiaohongshu", "zhihu", "reddit", "x", "bilibili", "youtube", "taobao", "pinduoduo", "xianyu", "1688", "qqmusic"]
+    },
     "macro-analysis": {
       "description": "读取本地宏观数据，按缺口增量更新官方发布，计算美元、港元人民币回报及人口、货币、财政、债务、税收、物价与收入情景",
       "entry": "scripts/macro.py",
@@ -134,7 +159,7 @@
       "entry": "SKILL.md",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
-      "sources": ["zhihu", "xiaohongshu", "taobao", "pinduoduo", "xianyu", "1688", "reddit", "x", "bilibili", "youtube"]
+      "sources": ["zhihu", "xiaohongshu", "taobao", "pinduoduo", "xianyu", "1688", "reddit", "x", "bilibili", "youtube", "anysearch", "exa", "wikidata"]
     },
     "wrap-up": {
       "description": "为下次对话提炼决定、理由和待办，区分临时交接、任务进度、项目决定和长期经验",

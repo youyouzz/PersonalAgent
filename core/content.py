@@ -13,7 +13,8 @@ _TAG = re.compile(r"</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>")
 _PERSONAL = (
     re.compile(r"(?i)(?:https?://|www\.)\S+"),
     re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"),
-    re.compile(r"(?i)(?:微信|v信|vx|wx|wechat|weixin|qq|扣扣|电话|手机|(?<![a-z])tel|phone)\s*号?\s*[:：]?\s*"
+    re.compile(r"(?i)(?:微信|v信|vx|wx|wechat|weixin|qq|扣扣|电话|手机|(?<![a-z])(?:tel(?:ephone)?|phone)(?![a-z]))"
+               r"\s*号?\s*[:：]?\s*"
                r"[A-Za-z0-9_-]{5,}"),
     re.compile(r"@[^\s@,，。:：;；!！?？]{1,30}"),
     re.compile(r"\d{8,}|1\d{2}[ .-]\d{4}[ .-]\d{4}|\d{3,4}-\d{7,8}"),
