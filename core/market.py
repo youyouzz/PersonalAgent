@@ -436,6 +436,26 @@ def material(data, parts, *, fields, scope, resolve, expected=None, limit=None,
     return set(read), out
 
 
+def listing_material(data, params, *, parts, scope, fields, resolve, canonical, prepare=None):
+    """Validate all rows, then apply platform rules to the first card or detail per item ID."""
+    checked = material(data, parts, fields=fields, scope=scope, resolve=resolve,
+                       expected=params.get("item_id"), limit=params.get("limit"),
+                       list_part="results" if scope == "card" else None,
+                       required=("title",) if scope == "card" else ())
+    if checked is None:
+        return [], []
+    read, rows = checked
+    items, seen = [], set()
+    for ident, _, values in rows:
+        if ident in seen:
+            continue
+        seen.add(ident)
+        if prepare is not None:
+            values = prepare(values)
+        items.append(item(ident, canonical(ident), scope, **values))
+    return items, missing(parts, read, items)
+
+
 def identity(row, resolve, expected=None):
     """The numeric ID a material row refers to. Its item_id and url must agree with the target."""
     found = []

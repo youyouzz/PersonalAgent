@@ -10,14 +10,12 @@ import re
 from urllib.parse import quote, urlsplit
 
 from core import social
+from core.social import ACTIONS, MAX_LIMIT, PARAMS
 
-ACTIONS = ("search", "read")
 VIAS = {"search": ("opencli", "host.websearch", "host.browser"),
         "read": ("opencli", "host.browser")}
 # Parsing also takes material the user pasted, for every action.
 READERS = {action: vias + ("manual",) for action, vias in VIAS.items()}
-PARAMS = {"search": ("query", "limit"), "read": ("target", "limit")}
-MAX_LIMIT = {"search": 25, "read": 30}
 # Search operators that pick people instead of topics.
 BANNED = (r"author\s*:", r"user\s*:")
 HOSTS = frozenset({"reddit.com", "www.reddit.com", "old.reddit.com", "new.reddit.com",
@@ -132,24 +130,7 @@ def _cites(link, own_key):
 def _params(action, params):
     if action not in ACTIONS:
         raise ValueError("Reddit 只开放只读动作 " + "、".join(ACTIONS))
-    if not isinstance(params, dict):
-        raise ValueError("params 须为对象")
-    extra = sorted(set(map(str, params)) - set(PARAMS[action]))
-    if extra:
-        raise ValueError(f"{action} 不接受参数 {', '.join(extra)}")
-    if action == "search":
-        if "query" not in params:
-            raise ValueError("search 需要 query")
-        result = {"query": social.query(params["query"], BANNED)}
-    else:
-        if "target" not in params:
-            raise ValueError("read 需要 target（帖子或评论链接）")
-        result = {"target": post_url(params["target"])}
-    limit = params.get("limit", social.DEFAULT_LIMIT)
-    if type(limit) is not int or not 1 <= limit <= MAX_LIMIT[action]:
-        raise ValueError(f"{action} 的 limit 须为 1 到 {MAX_LIMIT[action]} 的整数")
-    result["limit"] = limit
-    return result
+    return social.check_params(action, params, post_url, BANNED, target_label="帖子或评论链接")
 
 
 def routes(action, params):

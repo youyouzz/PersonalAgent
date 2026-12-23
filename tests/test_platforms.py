@@ -2,14 +2,16 @@
 
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import unittest
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
+if __package__:
+    from .cli_case import ROOT, CliTestCase
+else:
+    from cli_case import ROOT, CliTestCase
+
 sys.path[:0] = [str(ROOT), str(ROOT / "skills/shopping/scripts")]
 from core import platforms
 from core.catalog import load
@@ -26,23 +28,13 @@ SKUS = [{"item_id": ID, "sku_id": "910000000001", "spec": "枕套", "price": "39
          "sub_price": None, "saleable": True}]
 
 
-class SourceBoundaryTest(unittest.TestCase):
+class SourceBoundaryTest(CliTestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.tmp = Path(tmp.name)
-        self.env = {**os.environ, "HOME": str(self.tmp), "PYTHONPATH": "", "PATH": str(self.tmp)}
+        super().setUp()
+        self.env["PATH"] = str(self.tmp)
 
     def cli(self, *args, data=None, fail=False):
-        p = subprocess.run([sys.executable, "-B", str(ROOT / "agent.py"), *args], input=json.dumps(data),
-                           env=self.env, cwd=self.tmp, capture_output=True, text=True, timeout=10)
-        if fail:
-            self.assertEqual(p.returncode, 2, p.stderr)
-            self.assertNotIn("Traceback", p.stderr)
-            self.assertEqual(p.stdout, "")
-            return
-        self.assertEqual(p.returncode, 0, p.stderr)
-        return json.loads(p.stdout)
+        return self.command_json(ROOT / "agent.py", *args, stdin=json.dumps(data), expected=2 if fail else 0)
 
     def test_runtime_and_catalog_agree(self):
         catalog = load()

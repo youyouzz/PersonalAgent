@@ -334,27 +334,77 @@ def _flat(text):
     return re.sub(r"\s+", " ", str(text or "")).strip()
 
 
-def _quoted(excerpts, texts):
-    found = []
+def _quoted(scope, excerpts, texts):
+    items = []
     for excerpt in excerpts:
-        _excerpt(excerpt)
-        source = next((t for t in texts if _flat(excerpt) in _flat(t[0])), None)
+        needle = _flat(_excerpt(excerpt))
+        source = next((t for t in texts if needle in _flat(t[0])), None)
         if source is None:
             raise ValueError("摘录与可核实的工具输出不符，请检查出处")
-        found.append((excerpt, source[1]))
-    return found
+        items.append({"scope": scope, "excerpt": excerpt, "source_time": source[1]})
+    return items
+
+
+def _failure(code):
+    return {"via": "opencli", "result": "blocked" if code in BLOCK else "failed",
+            "code": code, "parts": [], "items": []}
+
+
+def _search_attempt(rows, observed_at):
+    cards, skipped = {}, False
+    for row in rows:
+        try:
+            key = note_key(str(row.get("url", "")))
+        except ValueError:
+            skipped = True
+            continue
+        if key in cards:
+            continue
+        text = redact(row.get("title", ""))
+        if not text or sensitive_reason(text):
+            skipped = True
+            continue
+        day = row.get("published_at")
+        if not isinstance(day, str) or not _DAY.fullmatch(day) or page_date(day, observed_at) != day:
+            day = None
+        cards[key] = {"key": key, "scope": "card", "excerpt": text, "source_time": day}
+    if not cards:
+        return _failure("NO_CONTENT")
+    return {"via": "opencli", "result": "partial" if skipped else "ok",
+            "parts": [] if skipped else ["results"], "items": list(cards.values())}
+
+
+def _note_attempt(rows, observed_at, excerpts):
+    fields = {r.get("field"): r.get("value") for r in rows}
+    if not fields.get("title") and not fields.get("content"):
+        return _failure("NO_CONTENT")
+    if not excerpts:
+        raise ValueError("请用 excerpt 摘出正文中与任务相关的原句")
+    day = page_date(fields.get("date"), observed_at)
+    text = str(fields.get("title") or "") + " " + str(fields.get("content") or "")
+    # Missing image URLs do not establish that the post has no images.
+    return {"via": "opencli", "result": "ok", "parts": ["body"],
+            "items": _quoted("body", excerpts, [(text, day)])}
+
+
+def _comments_attempt(rows, observed_at, excerpts, author_id, limit):
+    # Nicknames can coincide. Use the author ID only for this comparison.
+    if not isinstance(author_id, str) or not re.fullmatch("[0-9a-f]{24}", author_id):
+        raise ValueError("核实作者回复需要本轮对应笔记的作者 ID，不能只凭昵称")
+    if type(limit) is not int or not 1 <= limit <= MAX_COMMENT_LIMIT:
+        raise ValueError(f"评论上限须为 1 到 {MAX_COMMENT_LIMIT}")
+    if not rows:
+        return _failure("NO_CONTENT")
+    texts = [(r.get("text") or "", page_date(r.get("time"), observed_at))
+             for r in rows if r.get("userId") == author_id]
+    # A stalled load or omitted image-only comments can leave fewer rows than the limit.
+    return {"via": "opencli", "result": "partial", "parts": [],
+            "items": _quoted("author_reply", excerpts, texts)}
 
 
 def opencli_attempt(command, stdout, exit_code, *, observed_at, excerpts=(), author_id=None,
                     limit=DEFAULT_LIMIT):
-    """Convert one OpenCLI xiaohongshu run into a material attempt for `normalize`.
-
-    Search titles are masked and clipped automatically. Note and comment excerpts are chosen
-    by the model and must appear in the tool output. EMPTY_RESULT is never a confirmed zero.
-    A comments run keeps the author's verified excerpts but never marks `author_replies` as
-    read: completion needs a later browser or manual attempt that saw the whole thread.
-    `limit` is still checked for the command line but no longer implies completion.
-    """
+    """Convert one OpenCLI run to material. Tool silence never confirms zero results."""
     if command not in OPENCLI_OPTIONS:
         raise ValueError("只转换 search、note、comments 的输出")
     if type(exit_code) is not int:
@@ -364,74 +414,19 @@ def opencli_attempt(command, stdout, exit_code, *, observed_at, excerpts=(), aut
         payload = json.loads(stdout) if stdout.strip() else None
     except ValueError:
         payload = None
-    failure = isinstance(payload, dict) and (payload.get("ok") is False or
-                                             isinstance(payload.get("error"), dict))
-    if exit_code or failure:
-        upstream = payload.get("error", {}).get("code") if failure and isinstance(
-            payload.get("error"), dict) else None
+    envelope = payload if isinstance(payload, dict) else {}
+    error = envelope.get("error")
+    if exit_code or envelope.get("ok") is False or isinstance(error, dict):
+        upstream = error.get("code") if isinstance(error, dict) else None
         code = OPENCLI_CODES.get(upstream) if isinstance(upstream, str) else None
         if code not in BLOCK and exit_code == 77:
             code = "NEED_LOGIN"
-        code = code or OPENCLI_EXIT.get(exit_code) or "TOOL_ERROR"
-        return {"via": "opencli", "result": "blocked" if code in BLOCK else "failed",
-                "code": code, "parts": [], "items": []}
-    if isinstance(payload, dict) and payload.get("ok") is True:
-        payload = payload.get("data")
-    if not isinstance(payload, list) or not all(isinstance(r, dict) for r in payload):
-        return {"via": "opencli", "result": "failed", "code": "TOOL_ERROR", "parts": [],
-                "items": []}
+        return _failure(code or OPENCLI_EXIT.get(exit_code, "TOOL_ERROR"))
+    rows = envelope.get("data") if envelope.get("ok") is True else payload
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        return _failure("TOOL_ERROR")
     if command == "search":
-        items, skipped = [], 0
-        for row in payload:
-            try:
-                key = note_key(str(row.get("url", "")))
-            except ValueError:
-                skipped += 1
-                continue
-            text = redact(row.get("title", ""))
-            day = row.get("published_at")
-            if any(i["key"] == key for i in items):
-                continue
-            if not text or sensitive_reason(text):
-                skipped += 1
-                continue
-            items.append({"key": key, "scope": "card", "excerpt": text,
-                          "source_time": day if isinstance(day, str) and _DAY.fullmatch(day)
-                          and page_date(day, observed_at) == day else None})
-        if not items:
-            return {"via": "opencli", "result": "failed", "code": "NO_CONTENT", "parts": [],
-                    "items": []}
-        return {"via": "opencli", "result": "partial" if skipped else "ok",
-                "parts": [] if skipped else ["results"], "items": items}
+        return _search_attempt(rows, observed_at)
     if command == "note":
-        fields = {r.get("field"): r.get("value") for r in payload}
-        if not fields.get("title") and not fields.get("content"):
-            return {"via": "opencli", "result": "failed", "code": "NO_CONTENT", "parts": [],
-                    "items": []}
-        if not excerpts:
-            raise ValueError("请用 excerpt 摘出正文中与任务相关的原句")
-        day = page_date(fields.get("date"), observed_at)
-        texts = [(str(fields.get("title") or "") + " " + str(fields.get("content") or ""), day)]
-        items = [{"scope": "body", "excerpt": e, "source_time": d}
-                 for e, d in _quoted(excerpts, texts)]
-        # Missing image URLs do not establish that the post has no images.
-        return {"via": "opencli", "result": "ok", "parts": ["body"], "items": items}
-    # Nicknames can coincide. Compare the comment with the post author within this
-    # invocation only. Neither identifier nor nickname belongs in a receipt.
-    if not isinstance(author_id, str) or not re.fullmatch("[0-9a-f]{24}", author_id):
-        raise ValueError("核实作者回复需要本轮对应笔记的作者 ID，不能只凭昵称")
-    if type(limit) is not int or not 1 <= limit <= MAX_COMMENT_LIMIT:
-        raise ValueError(f"评论上限须为 1 到 {MAX_COMMENT_LIMIT}")
-    if not payload:
-        # The adapter prints [] for a note without comments, an unreadable total and
-        # image-only threads alike, so an empty list is tool silence, not zero replies.
-        return {"via": "opencli", "result": "failed", "code": "NO_CONTENT", "parts": [],
-                "items": []}
-    rows = [r for r in payload if r.get("userId") == author_id]
-    texts = [(r.get("text") or "", page_date(r.get("time"), observed_at)) for r in rows]
-    items = [{"scope": "author_reply", "excerpt": e, "source_time": d}
-             for e, d in _quoted(excerpts, texts)]
-    # The rows carry no comment total, has-more flag or stalled-scroll sign; the adapter
-    # only warns on stderr. Fewer rows than --limit can be a stalled load, nested replies
-    # are expanded a few rounds only, and image-only comments drop with their replies.
-    return {"via": "opencli", "result": "partial", "parts": [], "items": items}
+        return _note_attempt(rows, observed_at, excerpts)
+    return _comments_attempt(rows, observed_at, excerpts, author_id, limit)

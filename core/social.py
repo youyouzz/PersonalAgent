@@ -19,6 +19,9 @@ from datetime import date, datetime, timedelta, timezone
 from core import content
 from core.coverage import DEFAULT_LIMIT
 
+ACTIONS = ("search", "read")
+PARAMS = {"search": ("query", "limit"), "read": ("target", "limit")}
+MAX_LIMIT = {"search": 25, "read": 30}
 MAX_TITLE, MAX_SUMMARY, MAX_EXCERPT = content.MAX_TITLE, content.MAX_SUMMARY, content.MAX_EXCERPT
 POST_EXCERPTS = 5           # leading paragraphs taken from a tool's full post text
 MATERIAL_EXCERPTS = 10      # post, quote and parent excerpts a host may hand back
@@ -57,6 +60,28 @@ _ISO = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\
 
 
 # ── queries, dates and text ───────────────────────────────────────────────────
+
+def check_params(action, params, resolve, banned, *, target_label):
+    """Validate the inputs of a supported discussion action before routing or parsing."""
+    if not isinstance(params, dict):
+        raise ValueError("params 须为对象")
+    extra = sorted(set(map(str, params)) - set(PARAMS[action]))
+    if extra:
+        raise ValueError(f"{action} 不接受参数 {', '.join(extra)}")
+    if action == "search":
+        if "query" not in params:
+            raise ValueError("search 需要 query")
+        result = {"query": query(params["query"], banned)}
+    else:
+        if "target" not in params:
+            raise ValueError(f"read 需要 target（{target_label}）")
+        result = {"target": resolve(params["target"])}
+    limit = params.get("limit", DEFAULT_LIMIT)
+    if type(limit) is not int or not 1 <= limit <= MAX_LIMIT[action]:
+        raise ValueError(f"{action} 的 limit 须为 1 到 {MAX_LIMIT[action]} 的整数")
+    result["limit"] = limit
+    return result
+
 
 def query(value, banned=()):
     """A 2–100 character search phrase without personal details or account-targeting operators.

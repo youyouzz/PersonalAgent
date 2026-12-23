@@ -94,7 +94,8 @@ def parse(action, params, data, via):
     p = _params(action, params)
     market.check_via(via)
     if via != "opencli":
-        return _material(action, p, data)
+        return market.listing_material(data, p, parts=PARTS[action], scope=SCOPE[action],
+                                       fields=FIELDS[action], resolve=item_id, canonical=canonical)
     rows = market.rows(data)
     return _search(p, rows) if action == "search" else _detail(p, rows)
 
@@ -155,20 +156,3 @@ def _detail(p, rows):
         return [], list(parts)
     read = set(parts) - {"shipping"}
     return [found], market.missing(parts, read, [found])
-
-
-def _material(action, p, data):
-    got = market.material(data, PARTS[action], fields=FIELDS[action], scope=SCOPE[action],
-                          resolve=item_id, expected=p.get("item_id"), limit=p.get("limit"),
-                          list_part="results" if action == "search" else None,
-                          required=("title",) if action == "search" else ())
-    if got is None:
-        return [], []
-    read, rows = got
-    items, seen = [], set()
-    for ident, _, values in rows:
-        if ident in seen:
-            continue
-        seen.add(ident)
-        items.append(market.item(ident, canonical(ident), SCOPE[action], **values))
-    return items, market.missing(PARTS[action], read, items)

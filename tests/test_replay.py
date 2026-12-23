@@ -2,16 +2,16 @@
 
 import itertools
 import json
-import os
-from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
 import unittest
 
+if __package__:
+    from .cli_case import ROOT, CliTestCase
+else:
+    from cli_case import ROOT, CliTestCase
 
-ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "sources/xiaohongshu"
 SKILL = ROOT / "skills/xhs-rent"
 FIXTURES = ROOT / "tests/fixtures"
@@ -41,30 +41,14 @@ def receipt(**changes):
     return value
 
 
-class RentalReplayTest(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.home = self.root / "private"
-
+class RentalReplayTest(CliTestCase):
     def call(self, *args, data=None, fails=False, via_agent=False):
         command = [ROOT / "agent.py", "skill", "xhs-rent"] if via_agent else [SKILL / "scripts/search.py"]
         return self.run_json(*command, *args, data=data, fails=fails)
 
     def run_json(self, *args, data=None, fails=False):
-        env = {**os.environ, "PERSONAL_AGENT_HOME": str(self.home), "PYTHONPATH": "",
-               "HOME": str(self.root), "PYTHONNOUSERSITE": "1"}
-        p = subprocess.run([sys.executable, "-B", *args],
-                           input=json.dumps(data) if data is not None else "", timeout=8,
-                           capture_output=True, text=True, env=env, cwd=self.root)
-        self.assertNotIn("Traceback", p.stderr, p.stderr)
-        if fails:
-            self.assertNotEqual(p.returncode, 0)
-            self.assertFalse(p.stdout)
-            return p.stderr
-        self.assertEqual(p.returncode, 0, p.stderr)
-        return json.loads(p.stdout)
+        return self.command_json(*args, stdin=json.dumps(data) if data is not None else "",
+                                 expected=None if fails else 0, timeout=8)
 
     def save(self, run, data, *opts, **kwargs):
         return self.call("track", *TASK, *TODAY, "--run", run, *opts, data=data, **kwargs)
@@ -275,7 +259,7 @@ class RentalReplayTest(unittest.TestCase):
     def test_all_receipt_fixtures_and_failed_target_erasure(self):
         def render(command, index):
             return subprocess.check_output([sys.executable, "-B", str(SCENARIO / "replay.py"),
-                                            command, str(index)], cwd=self.root, text=True)
+                                            command, str(index)], cwd=self.tmp, text=True)
 
         cumulative = []
         self.assertNotIn("{{", render("prompt", 4))

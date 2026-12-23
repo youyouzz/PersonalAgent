@@ -233,6 +233,11 @@ class WholesaleSourceTest(Offline):
                                                  "moq": 2, "unit": "个", "shop": "示例日用品厂"}]}
         items, missing = self.parse("search", {"query": "示例"}, cards, via="manual")
         self.assertEqual((items[0]["moq"], missing), (2, []))
+        cards["items"].append(dict(cards["items"][0], unit="个/箱"))
+        self.assertEqual(self.parse("search", {"query": "示例"}, cards, via="manual"), (items, missing))
+        cards["items"][1]["price"] = "0.012"
+        with self.assertRaises(ValueError):
+            wholesale.parse("search", {"query": "示例"}, cards, "manual")
         self.assertEqual(wholesale.parse("search", {"query": "示例"}, {"empty": True}, "manual"), ([], []))
         for data in ({"read": ["results"], "items": []}, {"read": ["results"], "items": [{"item_id": ID}]}):
             with self.assertRaises(ValueError):

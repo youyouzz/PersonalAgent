@@ -403,6 +403,7 @@ class NormalizeTest(unittest.TestCase):
                 {"url": "/search_result/" + NOTE, "excerpt": "两房业主自租（重复卡片）"},
                 {"key": "xiaohongshu:note:" + OTHER, "excerpt": "转租 可重签"}]}]})
         self.assertEqual([i["key"] for i in out["items"]], [KEY, "xiaohongshu:note:" + OTHER])
+        self.assertEqual(out["items"][0]["excerpt"], "两房业主自租")
         self.assertEqual(out["input"], {"query": QUERY, "sort": None, "limit": None})
         with self.assertRaises(ValueError):
             build({"action": "search", "query": QUERY, "attempts": [
@@ -410,6 +411,17 @@ class NormalizeTest(unittest.TestCase):
                  "items": [{"url": SIGNED, "key": KEY, "excerpt": "卡片"}]}]})
         with self.assertRaises(ValueError):
             build({"action": "search", "url": SIGNED, "attempts": []})
+
+    def test_read_merges_only_identical_excerpts_across_attempts(self):
+        body = {"scope": "body", "excerpt": "可以直接签约"}
+        out = build(self.material(
+            {"via": "opencli", "result": "ok", "parts": ["body"], "items": [body]},
+            {"via": "manual", "result": "ok", "parts": ["body", "author_replies"],
+             "items": [body, dict(body, scope="author_reply"), dict(body, source_time="2026-12-17")]},
+            need=["body", "author_replies"]))
+        self.assertEqual([(i["scope"], i["source_time"]) for i in out["items"]],
+                         [("body", None), ("author_reply", None), ("body", "2026-12-17")])
+        self.assertEqual(out["coverage"], {"returned": 3, "stop_reason": "unknown"})
 
 
 class RouteTest(unittest.TestCase):
@@ -624,6 +636,7 @@ class OpenCliTest(unittest.TestCase):
 
         cases = [(envelope("AUTH_REQUIRED", 77), 77, "blocked", "NEED_LOGIN"),
                  (envelope("TIMEOUT", 77), 77, "blocked", "NEED_LOGIN"),
+                 (envelope("CAPTCHA", 77), 77, "blocked", "CAPTCHA"),
                  (envelope("PLATFORM_BLOCKED", 1), 1, "blocked", "ACCESS_RESTRICTED"),
                  *[({"error": {"code": c}}, 75, "blocked", c) for c in xs.BLOCK],
                  (envelope("SECURITY_BLOCK", 1), 1, "blocked", "ACCESS_RESTRICTED"),

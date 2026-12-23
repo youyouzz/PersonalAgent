@@ -288,8 +288,12 @@ def _code(value, where="code"):
     return value
 
 
-def _attempt(raw):
-    _fields(raw, ("via", "result", "code"), ("via", "result"), "attempts 条目")
+def _attempt(raw, *, material=False):
+    keys = ("via", "result", "code")
+    if material:
+        _fields(raw, keys + ("parts", "items"), ("via", "result"), "材料 attempts 条目")
+    else:
+        _fields(raw, keys, ("via", "result"), "attempts 条目")
     if raw["via"] not in VIAS:
         raise ValueError("attempts.via 不在允许的访问路径中")
     if raw["result"] not in RESULTS:
@@ -330,13 +334,27 @@ def _check_attempts(attempts, action):
             raise ValueError("只有 search 可以确认零结果")
 
 
+def _paths(attempts):
+    paths = []
+    for attempt in attempts:
+        paths.append(attempt["via"])
+        if attempt["via"] == "agent-reach":
+            paths.append("opencli")
+    return list(dict.fromkeys(paths))
+
+
+def _scope(action, value):
+    if not isinstance(value, str) or value not in SCOPES[action]:
+        raise ValueError(f"{action} 的 scope 只能是 {'/'.join(SCOPES[action])}")
+    return value
+
+
 def _item(raw, action, now):
     _fields(raw, ITEM_KEYS, ITEM_KEYS, "items 条目")
     key = raw["key"]
     if not isinstance(key, str) or not _KEY.fullmatch(key):
         raise ValueError("key 须为 xiaohongshu:note: 加 24 位小写十六进制")
-    if not isinstance(raw["scope"], str) or raw["scope"] not in SCOPES[action]:
-        raise ValueError(f"{action} 的 scope 只能是 {'/'.join(SCOPES[action])}")
+    _scope(action, raw["scope"])
     seen = parse_time(raw["observed_at"])
     if seen > now + CLOCK_SKEW or seen.date() < EARLIEST:
         raise ValueError("observed_at 晚于当前时间或早于平台出现，检查时区")
@@ -402,15 +420,14 @@ def validate_result(data, *, now=None):
         raise ValueError("search 中同一笔记只应出现一次")
     inputs = _input(data.get("input"), action, items)
     via = _string_list(data["via"], VIAS, "via")
-    used = {a["via"] for a in attempts}
-    if set(via) != used | ({"opencli"} if "agent-reach" in used else set()):
+    if set(via) != set(_paths(attempts)):
         raise ValueError("via 须列出全部尝试过的路径，经 Agent Reach 时还要注明 opencli")
     missing = _string_list(data["missing"], PARTS[action], "missing")
     error = data["error"]
     if error is not None:
         _fields(error, ("code",), ("code",), "error")
         error = {"code": _code(error["code"], "error.code")}
-    if any(i["scope"] == "image" for i in items) and not used & {"host.vision", "manual"}:
+    if any(i["scope"] == "image" for i in items) and not {"host.vision", "manual"}.intersection(via):
         raise ValueError("图片内容只能来自视觉读取或用户提供的材料")
 
     code = error and error["code"]
@@ -454,26 +471,118 @@ def _coverage(result, raw):
     return {k: raw[k] for k in ("returned", "stop_reason", "limit") if k in raw}
 
 
-def _stop(result):
-    """Pick stop_reason and limit from checked fields only. Upstream end markers are ignored."""
-    limit = result["input"].get("limit") if result["action"] == "search" else None
-    if limit is not None and len(result["items"]) > limit:
+def _material_coverage(result, truncated):
+    """Use the checked request and receipt, never upstream end markers."""
+    from core.coverage import make_coverage
+    limit = result["input"].get("limit")
+    count = len(result["items"])
+    if limit is not None and count > limit:
         limit = None
     reason = None
-    if result["status"] in ("ok", "partial") and limit is not None and \
-            result["error"] is None and len(result["items"]) == limit:
+    if truncated:
+        if not count or result["error"]:
+            raise ValueError("只有读到搜索结果后才能标为宿主截断")
+        reason = "host_cutoff"
+    elif count == limit and result["error"] is None:
         reason = "user_limit"
-    return reason, limit
+    return _coverage(result, make_coverage(result, reason=reason, limit=limit))
+
+
+def _material_input(material, action):
+    if action == "read":
+        if ("url" in material) == ("key" in material) or "query" in material:
+            raise ValueError("read 材料须且只能给 url 或 key 其中之一")
+        return {"key": note_key(material.get("url") or material.get("key"))}
+    if "url" in material or "key" in material:
+        raise ValueError("search 材料用 query，笔记链接放在每条结果里")
+    return {k: material[k] for k in ("query", "sort", "limit") if k in material}
+
+
+def _material_attempt(raw, action):
+    attempt = _attempt(raw, material=True)
+    result = attempt["result"]
+    parts = _string_list(raw.get("parts", ["results"] if result == "empty" else []),
+                         PARTS[action], "parts")
+    if attempt["via"] in ("opencli", "agent-reach") and "author_replies" in parts:
+        raise ValueError("OpenCLI 评论样本不能证明读完了 author_replies，保留摘录并标 partial")
+    entries = raw.get("items", [])
+    if not isinstance(entries, list):
+        raise ValueError("材料 attempts.items 须为数组")
+    if result in ("blocked", "failed", "empty") and entries:
+        raise ValueError("失败、受阻或零结果的尝试不能带摘录")
+    if result in ("blocked", "failed") and parts:
+        raise ValueError("失败或受阻的尝试不能声称读完某部分")
+    if result == "ok" and not parts:
+        raise ValueError("ok 尝试须在 parts 中写明读完了哪些部分")
+    return attempt, parts, entries
+
+
+def _material_item(entry, action, inputs, seen):
+    _fields(entry, ("scope", "excerpt", "source_time", "observed_at", "url", "key"),
+            ("excerpt",), "材料 items 条目")
+    if action == "search":
+        if ("url" in entry) == ("key" in entry):
+            raise ValueError("search 结果须且只能给 url 或 key 其中之一")
+        key = note_key(entry.get("url") or entry.get("key"))
+    else:
+        if "url" in entry or "key" in entry:
+            raise ValueError("read 摘录的笔记由材料顶层 url 决定")
+        key = inputs["key"]
+    scope = _scope(action, entry.get("scope", "card" if action == "search" else None))
+    return {"key": key, "observed_at": entry.get("observed_at", seen),
+            "source_time": entry.get("source_time"), "scope": scope, "excerpt": entry["excerpt"]}
+
+
+def _collect_attempts(rows, action, inputs, seen):
+    if not isinstance(rows, list):
+        raise ValueError("attempts 须为数组")
+    attempts, items, covered = [], [], set()
+    cards = set()
+    for raw in rows:
+        attempt, parts, entries = _material_attempt(raw, action)
+        for entry in entries:
+            item = _material_item(entry, action, inputs, seen)
+            scope = item["scope"]
+            if SCOPES[action][scope] not in parts and attempt["result"] != "partial":
+                raise ValueError(f"{scope} 摘录对应的部分未列入该尝试的 parts")
+            if action == "search":
+                if item["key"] in cards:
+                    continue
+                cards.add(item["key"])
+            elif item in items:
+                continue
+            items.append(item)
+        covered.update(parts)
+        attempts.append(attempt)
+    if "body" in covered and not any(i["scope"] == "body" for i in items):
+        raise ValueError("读到正文须至少摘录一条 body")
+    return attempts, items, covered
+
+
+def _outcome(material, attempts, items, missing):
+    if not attempts:
+        if not isinstance(material.get("error"), dict):
+            raise ValueError("未执行须在 error.code 说明原因，例如 NO_ROUTE、SOURCE_STOPPED")
+        return "not_attempted", material["error"]
+    if "error" in material:
+        raise ValueError("有尝试时 error 由最后一次尝试的 code 决定")
+    last = attempts[-1]
+    code = last.get("code")
+    if items:
+        status = "partial" if missing or code else "ok"
+    elif code:
+        status = "blocked" if code in BLOCK else "failed"
+    elif missing:
+        status = "partial"
+    elif material["action"] == "read" or last["result"] == "empty":
+        status = "empty"
+    else:
+        raise ValueError("搜索读完却没有结果时，用 result=empty 表示确认零条")
+    return status, {"code": code} if code else None
 
 
 def normalize(material, *, now=None):
-    """Build a validated receipt from host material: attempts with the parts and excerpts read.
-
-    Links are used only to derive note keys and are dropped. Status, via, missing, error
-    and coverage are derived, so the host cannot report a block as zero results or a short
-    list as finished. A search that holds exactly its requested limit stops at `user_limit`.
-    A host may report a truncated search. Every read keeps `unknown`.
-    """
+    """Derive a validated receipt from host material, dropping links and sensitive fields."""
     now = _now(now)
     _fields(material, ("action", "url", "key", "query", "sort", "limit", "observed_at", "need",
                        "attempts", "error", "truncated"), ("action", "attempts"), "材料")
@@ -482,102 +591,19 @@ def normalize(material, *, now=None):
         raise ValueError("truncated 仅用于搜索，须为布尔值")
     seen = material.get("observed_at") or now.replace(microsecond=0).isoformat()
     parse_time(seen)
-    if action == "read":
-        if ("url" in material) == ("key" in material) or "query" in material:
-            raise ValueError("read 材料须且只能给 url 或 key 其中之一")
-        inputs = {"key": note_key(material.get("url") or material.get("key"))}
-    else:
-        if "url" in material or "key" in material:
-            raise ValueError("search 材料用 query，笔记链接放在每条结果里")
-        inputs = {k: material[k] for k in ("query", "sort", "limit") if k in material}
-    need = material.get("need", list(PARTS[action]))
-    need = _string_list(need, PARTS[action], "need", empty=False)
-    if not isinstance(material["attempts"], list):
-        raise ValueError("attempts 须为数组")
-    attempts, items, covered = [], [], set()
-    for raw in material["attempts"]:
-        _fields(raw, ("via", "result", "code", "parts", "items"), ("via", "result"),
-                "材料 attempts 条目")
-        attempt = _attempt({k: v for k, v in raw.items() if k in ("via", "result", "code")})
-        parts = _string_list(raw.get("parts", ["results"] if attempt["result"] == "empty" else []),
-                             PARTS[action], "parts")
-        if attempt["via"] in ("opencli", "agent-reach") and "author_replies" in parts:
-            raise ValueError("OpenCLI 评论样本不能证明读完了 author_replies，保留摘录并标 partial")
-        found = raw.get("items", [])
-        if not isinstance(found, list):
-            raise ValueError("材料 attempts.items 须为数组")
-        if attempt["result"] in ("blocked", "failed", "empty") and found:
-            raise ValueError("失败、受阻或零结果的尝试不能带摘录")
-        if attempt["result"] in ("blocked", "failed") and parts:
-            raise ValueError("失败或受阻的尝试不能声称读完某部分")
-        if attempt["result"] == "ok" and not parts:
-            raise ValueError("ok 尝试须在 parts 中写明读完了哪些部分")
-        for entry in found:
-            _fields(entry, ("scope", "excerpt", "source_time", "observed_at", "url", "key"),
-                    ("excerpt",), "材料 items 条目")
-            scope = entry.get("scope", "card" if action == "search" else None)
-            if action == "search":
-                if ("url" in entry) == ("key" in entry):
-                    raise ValueError("search 结果须且只能给 url 或 key 其中之一")
-                key = note_key(entry.get("url") or entry.get("key"))
-            elif "url" in entry or "key" in entry:
-                raise ValueError("read 摘录的笔记由材料顶层 url 决定")
-            else:
-                key = inputs["key"]
-            if not isinstance(scope, str) or scope not in SCOPES[action]:
-                raise ValueError(f"{action} 的 scope 只能是 {'/'.join(SCOPES[action])}")
-            if SCOPES[action][scope] not in parts and attempt["result"] != "partial":
-                raise ValueError(f"{scope} 摘录对应的部分未列入该尝试的 parts")
-            item = {"key": key, "observed_at": entry.get("observed_at", seen),
-                    "source_time": entry.get("source_time"), "scope": scope,
-                    "excerpt": entry["excerpt"]}
-            same = [i for i in items if i["key"] == key] if action == "search" else \
-                [i for i in items if i == item]
-            if not same:
-                items.append(item)
-        covered.update(parts)
-        attempts.append(attempt)
-    if action == "read" and "body" in covered and not any(i["scope"] == "body" for i in items):
-        raise ValueError("读到正文须至少摘录一条 body")
-    if material.get("truncated"):
+    inputs = _material_input(material, action)
+    need = _string_list(material.get("need", list(PARTS[action])), PARTS[action], "need", empty=False)
+    attempts, items, covered = _collect_attempts(material["attempts"], action, inputs, seen)
+    truncated = material.get("truncated", False)
+    if truncated:
         covered.discard("results")
     missing = [p for p in PARTS[action] if p in need and p not in covered]
-    if attempts:
-        if "error" in material:
-            raise ValueError("有尝试时 error 由最后一次尝试的 code 决定")
-        code = attempts[-1].get("code")
-        error = {"code": code} if code else None
-        if items:
-            status = "partial" if missing or code else "ok"
-        elif code:
-            status = "blocked" if code in BLOCK else "failed"
-        elif missing:
-            status = "partial"
-        elif action == "read" or attempts[-1]["result"] == "empty":
-            status = "empty"
-        else:
-            raise ValueError("搜索读完却没有结果时，用 result=empty 表示确认零条")
-    else:
-        if not isinstance(material.get("error"), dict):
-            raise ValueError("未执行须在 error.code 说明原因，例如 NO_ROUTE、SOURCE_STOPPED")
-        error, status = material["error"], "not_attempted"
-    via = []
-    for attempt in attempts:
-        for name in (attempt["via"], "opencli") if attempt["via"] == "agent-reach" else \
-                (attempt["via"],):
-            if name not in via:
-                via.append(name)
+    status, error = _outcome(material, attempts, items, missing)
     result = validate_result({
-        "schema": SCHEMA, "source": SOURCE, "action": action, "input": inputs, "via": via,
+        "schema": SCHEMA, "source": SOURCE, "action": action, "input": inputs, "via": _paths(attempts),
         "status": status, "attempts": attempts, "items": items, "missing": missing,
         "error": error}, now=now)
-    from core.coverage import make_coverage
-    reason, limit = _stop(result)
-    if material.get("truncated"):
-        if not items or error:
-            raise ValueError("只有读到搜索结果后才能标为宿主截断")
-        reason = "host_cutoff"
-    result["coverage"] = _coverage(result, make_coverage(result, reason=reason, limit=limit))
+    result["coverage"] = _material_coverage(result, truncated)
     return result
 
 

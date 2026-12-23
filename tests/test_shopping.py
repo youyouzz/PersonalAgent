@@ -1,14 +1,14 @@
 """Offline tests for shopping decisions, minimal history and the local CLI."""
 
 import json
-import os
-from pathlib import Path
-import subprocess
 import sys
-import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
+if __package__:
+    from .cli_case import ROOT, CliTestCase
+else:
+    from cli_case import ROOT, CliTestCase
+
 SCRIPTS = ROOT / "skills/shopping/scripts"
 sys.path[:0] = [str(ROOT), str(SCRIPTS)]
 from comparison import compare
@@ -105,27 +105,14 @@ class ShoppingDecisionTest(unittest.TestCase):
         self.assertEqual(len(compare(prepared)["coverage"]), 2)
 
 
-class ShoppingCLITest(unittest.TestCase):
+class ShoppingCLITest(CliTestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.tmp = Path(folder.name)
-        self.home = self.tmp / "private"
-        self.env = {**os.environ, "HOME": str(self.tmp), "PERSONAL_AGENT_HOME": str(self.home),
-                    "PYTHONNOUSERSITE": "1", "PYTHONPATH": ""}
+        super().setUp()
         self.row = fixture()["offers"][1]
 
     def run_cli(self, *args, data=None, fail=False, via_agent=False):
         command = [ROOT / "agent.py", "skill", "shopping"] if via_agent else [SCRIPTS / "shop.py"]
-        p = subprocess.run([sys.executable, "-B", *command, *args], env=self.env, cwd=self.tmp,
-                           text=True, input=json.dumps(data), capture_output=True, timeout=10)
-        if fail:
-            self.assertEqual(p.returncode, 2, p.stderr)
-            self.assertNotIn("Traceback", p.stderr)
-            self.assertFalse(p.stdout)
-            return
-        self.assertEqual(p.returncode, 0, p.stderr)
-        return json.loads(p.stdout)
+        return self.command_json(*command, *args, stdin=json.dumps(data), expected=2 if fail else 0)
 
     def save(self, run, row, *more, fail=False):
         return self.run_cli("track", "--task", "cotton", "--run", run, *more, data=batch(row), fail=fail)

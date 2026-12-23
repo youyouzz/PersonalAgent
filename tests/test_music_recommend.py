@@ -2,17 +2,17 @@
 
 import json
 import os
-from pathlib import Path
-import subprocess
 import sys
-import tempfile
-import unittest
 from unittest.mock import patch
 
 from core import platforms
 from sources.qqmusic import api
 
-ROOT = Path(__file__).resolve().parents[1]
+if __package__:
+    from .cli_case import ROOT, CliTestCase
+else:
+    from cli_case import ROOT, CliTestCase
+
 sys.path.insert(0, str(ROOT / "skills/music-recommend/scripts"))
 import music
 from taste import unpack
@@ -28,24 +28,17 @@ def observed(action, raw, via="qqmusic-api", **params):
     return platforms.normalize("qqmusic", action, params, via, raw)
 
 
-class MusicTest(unittest.TestCase):
+class MusicTest(CliTestCase):
     def setUp(self):
+        super().setUp()
+        self.env = {"PATH": ""}
         self.demo = json.loads((ROOT / "tests/fixtures/qqmusic/demo.json").read_text())
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.home = Path(tmp.name)
 
     def cli(self, *args, data=None, fail=False):
-        env = {"HOME": str(self.home), "PYTHONPATH": "", "PYTHONNOUSERSITE": "1", "PATH": ""}
-        p = subprocess.run([sys.executable, "-B", str(ROOT/"agent.py"), "skill", "music-recommend", *args],
-                           text=True, input=json.dumps(data), capture_output=True, timeout=10, cwd=self.home, env=env)
-        self.assertEqual(p.returncode, 2 if fail else 0, p.stderr)
-        self.assertFalse(list(self.home.iterdir()))
-        if fail:
-            self.assertNotIn("Traceback", p.stderr)
-            self.assertFalse(p.stdout)
-        else:
-            return json.loads(p.stdout)
+        result = self.command_json(ROOT / "agent.py", "skill", "music-recommend", *args,
+                                   stdin=json.dumps(data), expected=2 if fail else 0)
+        self.assertFalse(list(self.tmp.iterdir()))
+        return result
 
     def test_profile_separates_listening_and_saved(self):
         self.demo["reports"].append(observed("report", {"weekData": {
