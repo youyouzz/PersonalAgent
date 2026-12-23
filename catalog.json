@@ -110,7 +110,7 @@
       "sources": ["anysearch", "exa", "wikidata", "xiaohongshu", "zhihu", "reddit", "x", "bilibili", "youtube", "taobao", "pinduoduo", "xianyu", "1688", "qqmusic"]
     },
     "macro-analysis": {
-      "description": "读取本地宏观数据，按缺口增量更新官方发布，计算美元、港元人民币回报及人口、货币、财政、债务、税收、物价与收入情景",
+      "description": "增量更新中国宏观数据，分析年龄结构、出生率与老龄化，测算美元、港元人民币回报及货币、财政、债务、税收、物价与收入情景",
       "entry": "scripts/macro.py",
       "guide": "SKILL.md",
       "sources": []

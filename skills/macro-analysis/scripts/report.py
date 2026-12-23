@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import tempfile
 
+import cohort_factors
+import demography
 from models import backtest, baselines, forward, fx_return, fx_stats, growth, store_baselines
 
 TITLES = {
@@ -133,7 +135,7 @@ def insights(feed, rows):
             yield f"**需复核**　{total} 与 {a}、{b} 的分项关系异常，先检查单位与范围。"
 
 
-def section(feed, spec, rows):
+def section(feed, spec, rows, day):
     if not rows:
         return "没有可用观测，本节不作推断。"
     p = max(rows)
@@ -158,7 +160,10 @@ def section(feed, spec, rows):
             else:
                 delta = f"{growth(v,old):+.2f}%"
         table.append(f"|{name}（{unit}）|{fmt(v)}|{fmt(old) if old is not None else '—'}|{delta}|")
-    return "\n\n".join(lines + ["\n".join(table)])
+    lines.append("\n".join(table))
+    if feed == "nbs_year":
+        lines.append(demography.analysis(rows, day))
+    return "\n\n".join(lines)
 
 
 def synthesis(data):
@@ -241,9 +246,15 @@ def make_report(db, folder, feeds, data, coverage, now, *, historical=False, sel
     latest = folder / (name + ".md")
     keys = {k: max((r["id"] for r in data.get(k, {}).values()), default=0) for k in feeds}
     # Updating a calculation must also invalidate cached text even without new data.
-    version = hashlib.sha256(Path(__file__).read_bytes() + Path(__file__).with_name("models.py").read_bytes()
-                             + repr(fields).encode()).hexdigest()
-    signature = json.dumps([version, keys, coverage], sort_keys=True)
+    common = Path(__file__).read_bytes() + Path(__file__).with_name("models.py").read_bytes()
+    versions = {}
+    for feed, spec in feeds.items():
+        code = common + repr(spec["fields"]).encode()
+        if feed == "nbs_year":
+            code += Path(demography.__file__).read_bytes() + Path(cohort_factors.__file__).read_bytes()
+            code += str(day >= cohort_factors.VINTAGE).encode()
+        versions[feed] = hashlib.sha256(code).hexdigest()
+    signature = json.dumps([versions, keys, coverage], sort_keys=True)
     cache = db.execute("SELECT * FROM cache WHERE name=?", (name,)).fetchone()
     if (not historical and cache and cache["signature"] == signature and latest.is_file()
             and hashlib.sha256(latest.read_bytes()).hexdigest() == cache["body"]):
@@ -275,12 +286,12 @@ def make_report(db, folder, feeds, data, coverage, now, *, historical=False, sel
         for feed in TITLES:
             if feed not in feeds:
                 continue
-            key = f"{version}/{keys[feed]}"
+            key = f"{versions[feed]}/{keys[feed]}"
             saved = db.execute("SELECT * FROM cache WHERE name=?", (feed,)).fetchone()
             if saved and saved["signature"] == key:
                 block = saved["body"]
             else:
-                block = section(feed, feeds[feed], data.get(feed, {}))
+                block = section(feed, feeds[feed], data.get(feed, {}), day)
                 changed.append(feed)
                 if not historical:
                     db.execute("INSERT OR REPLACE INTO cache VALUES(?,?,?)", (feed, key, block))

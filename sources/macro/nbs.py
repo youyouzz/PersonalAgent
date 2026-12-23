@@ -10,7 +10,7 @@ from html import unescape
 URL = "https://www.stats.gov.cn/sj/xwfbh/fbhwd/"
 
 FEEDS = {
-    "nbs_year": {"lag": 10, "freq": "Y", "history": 5, "fields": {
+    "nbs_year": {"lag": 10, "freq": "Y", "history": 5, "retain_from": 2025, "fields": {
         "births": ("出生人口", "万人", "population"),
         "deaths": ("死亡人口", "万人", "population"),
         "population": ("年末全国人口", "万人", "population"),

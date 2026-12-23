@@ -72,6 +72,8 @@ def periods(spec, now):
         return
     months = {"Y": 12, "Q": 3, "M": 1}[freq]
     count = spec.get("history", {"Y": 6, "Q": 9, "M": 15}[freq])
+    if freq == "Y" and "retain_from" in spec:
+        count = max(count, today.year - spec["retain_from"])
     idx = ((today.year * 12 + today.month - 1) // months) * months
     for i in range(count - 1, -1, -1):
         y, mo = divmod(idx - months * i - 1, 12)
