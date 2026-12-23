@@ -78,6 +78,12 @@
     }
   },
   "skills": {
+    "macro-analysis": {
+      "description": "读取本地宏观数据，按缺口增量更新官方发布，计算美元、港元人民币回报及人口、货币、财政、债务、税收、物价与收入情景",
+      "entry": "scripts/macro.py",
+      "guide": "SKILL.md",
+      "sources": []
+    },
     "music-recommend": {
       "description": "从歌单和听歌报告分析音乐偏好，按场景筛选、去重和推荐曲目",
       "entry": "scripts/music.py",

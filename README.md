@@ -4,6 +4,7 @@
 
 | 技能 | 任务 | 材料或平台 |
 |---|---|---|
+| [macro-analysis](skills/macro-analysis/SKILL.md) | 先读本地数据，再增量更新中国宏观指标，分析人民币、美元和港元回报，复核历史预测 | 外汇局、央行、财政部、统计局及附表中的海关数据 |
 | [music-recommend](skills/music-recommend/SKILL.md) | 对照收藏和听歌报告，筛选歌曲、按场景推荐，排除已知收藏与重复版本 | [QQ 音乐官方接口与用户材料](sources/qqmusic/hosts.md)，仅按需读取，不写入账号 |
 | [shopping](skills/shopping/SKILL.md) | 核对同款规格、材质和评价，按实际采购量比较含运费的总价，按需记住价格和取舍 | 默认查[淘宝／天猫](sources/taobao/hosts.md)和[拼多多](sources/pinduoduo/hosts.md)。批发加查 [1688](sources/1688/hosts.md)，二手加查[闲鱼](sources/xianyu/hosts.md) |
 | [xhs-rent](skills/xhs-rent/SKILL.md) | 从[片区找小区](skills/xhs-rent/references/communities.md)，再找业主本人出租的线索，跟踪费用，准备[看房和交接](skills/xhs-rent/references/visit.md) | 住建名录和贝壳公开介绍辅助核名。[小红书](sources/xiaohongshu/hosts.md)找帖，明确接受引荐才开启 `--include-referrals` |
@@ -70,6 +71,19 @@ python3 -B agent.py skill xhs-rent rank --today 2026-12-18 --budget 5600 < tests
 ```
 
 购物样例中，39 元的枕套单列，天猫四件套按 299 + 8 − 30 得到 277 元，与拼多多同款单买价 280.50 元同组。拼多多 257.90 元的券后拼单资格尚未确认，闲鱼缺交付成本，两条都留在待核区。可直接查看[输入样例](tests/fixtures/shopping.json)和[比价流程](skills/shopping/references/workflow.md)。
+
+### 宏观经济与换汇
+
+在仓库根目录执行 `python3 -B agent.py skill macro-analysis run`。首次回填官方数据，后续只查到期和缺漏部分。打开本地 `data/macro/latest.md` 阅读报告。数据库、报告及历史版本均已排除在 Git 之外。
+
+```sh
+python3 -B agent.py skill macro-analysis status
+python3 -B agent.py skill macro-analysis update --module forex
+python3 -B agent.py skill macro-analysis analysis --offline
+python3 -B agent.py skill macro-analysis fx --currency HKD --entry 0.87 --exit 0.85 --foreign-return 3
+```
+
+更多命令、来源和假设见[宏观分析技能](skills/macro-analysis/SKILL.md)。
 
 ### 本地密钥与公开仓库
 
