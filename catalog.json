@@ -10,6 +10,12 @@
     }
   },
   "sources": {
+    "trip": {
+      "description": "携程集团 Trip.com 国际站，只读查询酒店、机票、火车票和租车报价",
+      "entry": "adapter.py",
+      "guide": "hosts.md",
+      "actions": ["hotels", "flights", "trains", "cars"]
+    },
     "qqmusic": {
       "description": "QQ 音乐只读搜索、指定歌单、个人听歌报告和推荐",
       "entry": "adapter.py",
@@ -145,11 +151,11 @@
       "sources": []
     },
     "travel": {
-      "description": "规划行程，核实开放和预约条件、交通衔接、费用及备选安排",
+      "description": "规划行程，通过 Trip.com 查询酒店和交通报价，核实开放和预约条件、交通衔接、费用及备选安排",
       "entry": "SKILL.md",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
-      "sources": ["xiaohongshu", "zhihu", "reddit", "x"]
+      "sources": ["trip", "xiaohongshu", "zhihu", "reddit", "x"]
     },
     "video-digest": {
       "description": "用 B 站和 YouTube 的字幕全文按主题总结观点、证据、数据与限制，按需定位原话",

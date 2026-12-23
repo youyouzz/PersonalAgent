@@ -32,7 +32,7 @@ class DescribeContractTest(unittest.TestCase):
         catalog = load()["sources"]
         self.assertEqual(set(d.SOURCES), set(catalog))
         self.assertEqual(sorted(ALL), sorted((s, a) for s, spec in catalog.items() for a in spec["actions"]))
-        self.assertEqual(len(ALL), 31)
+        self.assertEqual(len(ALL), 35)
         for source, action in ALL:
             with self.subTest(source=source, action=action):
                 out = d.describe(source, action)

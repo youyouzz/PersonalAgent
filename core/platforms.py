@@ -13,7 +13,7 @@ import sys
 
 from core import coverage
 
-SOURCES = ("taobao", "pinduoduo", "xianyu", "zhihu", "1688", "reddit", "x", "bilibili", "youtube", "qqmusic")
+SOURCES = ("taobao", "pinduoduo", "xianyu", "zhihu", "1688", "reddit", "x", "bilibili", "youtube", "qqmusic", "trip")
 EXECUTABLES = ("opencli", "zhihu-cli")
 EXPLICIT_EMPTY_VIAS = {"manual", "host.browser", "host.websearch"}
 EXPLICIT_EMPTY_ACTIONS = {"search", "reviews", "cart"}
@@ -244,6 +244,8 @@ def normalize(source, action, params, via, data, *, observed_at=None, exit_code=
         data = data["result"]
     module = adapter(source)
     code = _error(module, data, exit_code, via)
+    if code == "TOOL_ERROR" and hasattr(module, "failure"):
+        code = module.failure(data) or code
     if not code and hasattr(module, "prepare_read"):
         data = module.prepare_read(action, params, data, via)
         code = _error(module, data, exit_code, via)
@@ -450,7 +452,9 @@ def execute(source, action, params, via, *, allow_metered=False, media_blocked=F
         return normalize(source, action, params, via, {"error": "POLICY_DENIED"})
     if selected and reader:
         try:
-            if hasattr(reader, "fetch_request"):
+            if hasattr(reader, "fetch_call"):
+                data = reader.fetch_call(selected["tool"], selected["arguments"])
+            elif hasattr(reader, "fetch_request"):
                 data = reader.fetch_request(action, selected["params"])
             else:
                 data = reader.fetch(selected["open"])

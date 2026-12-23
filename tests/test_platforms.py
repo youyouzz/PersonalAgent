@@ -74,9 +74,10 @@ class SourceBoundaryTest(unittest.TestCase):
     def test_only_declared_capabilities_and_no_implicit_calls(self):
         with patch.object(platforms.subprocess, "run", side_effect=AssertionError("unexpected tool")):
             for name in platforms.SOURCES:
-                self.assertEqual(platforms.plan(name, "search", SEARCH, [])["steps"], [])
-                with self.assertRaises(ValueError):
-                    platforms.execute(name, "search", SEARCH, "host.browser")
+                for action, example in platforms.adapter(name).DESCRIBE["example"].items():
+                    self.assertEqual(platforms.plan(name, action, example, [])["steps"], [])
+                    with self.assertRaises(ValueError):
+                        platforms.execute(name, action, example, "host.browser")
                 with self.assertRaises(ValueError):
                     platforms.execute(name, "buy", SEARCH, "opencli")
             with self.assertRaises(ValueError):
