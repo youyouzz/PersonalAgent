@@ -274,20 +274,15 @@ class ReceiptTest(unittest.TestCase):
         failed = {"via": "opencli", "result": "failed", "code": "TIMEOUT"}
         browser = {"via": "host.browser", "result": "ok"}
         self.assertEqual(len(valid(chain(failed, browser))["attempts"]), 2)
-        reach = {"via": "agent-reach", "result": "failed", "code": "TIMEOUT"}
-        self.assertEqual(valid(chain(reach, browser, via=["agent-reach", "opencli",
-                                                          "host.browser"]))["via"],
-                         ["agent-reach", "opencli", "host.browser"])
         for bad in (
                 chain({"via": "opencli", "result": "blocked", "code": "NEED_LOGIN"}, browser),
                 chain({"via": "opencli", "result": "failed", "code": "NOT_FOUND"}, browser),
-                chain(failed, {"via": "mcp", "result": "failed", "code": "TIMEOUT"}, browser),
-                chain(reach, {"via": "opencli", "result": "ok"},
-                      via=["agent-reach", "opencli"]),
+                chain(failed, {"via": "host.browser", "result": "failed", "code": "TIMEOUT"},
+                      {"via": "manual", "result": "ok"}),
                 chain({"via": "host.browser", "result": "failed", "code": "TIMEOUT"},
                       {"via": "host.vision", "result": "ok"}),
                 chain(failed, browser, {"via": "opencli", "result": "ok"}),
-                chain(reach, browser), chain(browser, via=["host.browser", "mcp"]),
+                chain(browser, via=["host.browser", "opencli"]),
                 chain({"via": "opencli", "result": "failed"}, browser),
                 chain({"via": "host.browser", "result": "ok", "code": "TIMEOUT"}),
                 chain({"via": "opencli", "result": "blocked", "code": "TIMEOUT"}, browser),
@@ -332,11 +327,11 @@ class NormalizeTest(unittest.TestCase):
             build(self.material({"via": "host.browser", "result": "ok", "parts": ["body"]},
                                 status="ok"))
         out = build(self.material(
-            {"via": "agent-reach", "result": "failed", "code": "TIMEOUT"},
+            {"via": "opencli", "result": "failed", "code": "TIMEOUT"},
             {"via": "host.browser", "result": "ok", "parts": ["body"],
              "items": [{"scope": "body", "excerpt": "作者自称业主出租"}]}, need=["body"]))
         self.assertEqual((out["status"], out["via"], out["error"]),
-                         ("ok", ["agent-reach", "opencli", "host.browser"], None))
+                         ("ok", ["opencli", "host.browser"], None))
         stopped = build(self.material(
             {"via": "host.browser", "result": "partial", "code": "NEED_LOGIN",
              "items": [{"scope": "body", "excerpt": "作者自称业主出租"}]}))
@@ -391,10 +386,9 @@ class NormalizeTest(unittest.TestCase):
         cut = build(self.material({"via": "opencli", "result": "partial"},
                                   need=["author_replies"]))
         self.assertEqual((cut["status"], cut["missing"]), ("partial", ["author_replies"]))
-        for via in ("opencli", "agent-reach"):
-            with self.subTest(via=via), self.assertRaisesRegex(ValueError, "author_replies"):
-                build(self.material({"via": via, "result": "ok", "parts": ["author_replies"]},
-                                    need=["author_replies"]))
+        with self.assertRaisesRegex(ValueError, "author_replies"):
+            build(self.material({"via": "opencli", "result": "ok", "parts": ["author_replies"]},
+                                need=["author_replies"]))
 
     def test_search_cards_are_keyed_and_deduplicated(self):
         out = build({"action": "search", "query": QUERY, "observed_at": SEEN, "attempts": [
@@ -442,19 +436,6 @@ class RouteTest(unittest.TestCase):
         self.assertEqual(search["steps"][0]["calls"][0]["argv"], [
             "opencli", "xiaohongshu", "search", QUERY, "--limit", "10", "--sort", "latest",
             "-f", "json"])
-        reach = xt.route("search", ["agent-reach"], query=QUERY)
-        self.assertEqual(reach["steps"][0]["calls"][0]["argv"],
-                         ["agent-reach", "xiaohongshu", "search", QUERY, "--limit", "20"])
-
-    def test_existing_mcp_comes_first(self):
-        plan = xt.route("read", ["opencli", "mcp"], url=SIGNED, need=["body", "author_replies"])
-        self.assertEqual(plan["steps"][0]["calls"], [{"tool": "get_feed_detail", "arguments": {
-            "feed_id": NOTE, "xsec_token": TOKEN, "load_all_comments": True,
-            "click_more_replies": True, "limit": 20}}])
-        self.assertEqual(plan["steps"][0]["fallback"], "opencli")
-        search = xt.route("search", ["mcp", "host.browser"], query=QUERY, sort="comprehensive")
-        self.assertEqual(search["steps"][0]["calls"][0], {"tool": "search_feeds", "arguments": {
-            "keyword": QUERY, "filters": {"sort_by": "综合"}}})
 
     def test_missing_vision_and_unsigned_links_are_reported(self):
         plan = xt.route("read", ["opencli", "host.browser"], url=SIGNED)
@@ -469,7 +450,7 @@ class RouteTest(unittest.TestCase):
 
     def test_blocks_and_final_errors_stop_the_source(self):
         for code in sorted(xs.BLOCK | xs.FINAL):
-            plan = xt.route("search", ["opencli", "mcp", "host.browser"], query=QUERY,
+            plan = xt.route("search", ["opencli", "host.browser"], query=QUERY,
                             tried=[("opencli", code)])
             with self.subTest(code=code):
                 self.assertEqual((plan["stop"]["code"], plan["steps"], plan["unavailable"]),
@@ -479,8 +460,8 @@ class RouteTest(unittest.TestCase):
         self.assertIn("不换工具", reason)
 
     def test_one_replacement_from_an_independent_path(self):
-        have = ["agent-reach", "opencli", "host.browser", "host.vision"]
-        plan = xt.route("search", have, query=QUERY, tried=[("agent-reach", "TIMEOUT")])
+        have = ["opencli", "host.browser", "host.vision"]
+        plan = xt.route("search", have, query=QUERY, tried=[("opencli", "TIMEOUT")])
         self.assertEqual([s["via"] for s in plan["steps"]], ["host.browser"])
         self.assertEqual((plan["replacements_left"], plan["steps"][0]["fallback"]), (0, None))
         spent = xt.route("search", have, query=QUERY,
@@ -517,7 +498,7 @@ class RouteTest(unittest.TestCase):
             xt.route("read", ["opencli"], url=SIGNED + "&xsec_token=again")
 
     def test_every_planned_call_passes_the_allowlist(self):
-        paths = ["mcp", "opencli", "agent-reach", "host.browser", "host.vision"]
+        paths = ["opencli", "host.browser", "host.vision"]
         for size in range(1, len(paths) + 1):
             for have in itertools.combinations(paths, size):
                 for plan in (xt.route("search", have, query=QUERY),
@@ -538,11 +519,6 @@ class CheckCallTest(unittest.TestCase):
                      self.cli("opencli", "search", QUERY, "--publish-time", "week", "-f", "json"),
                      self.cli("opencli", "comments", SIGNED, "--with-replies", "false", "-f",
                               "json"),
-                     self.cli("agent-reach", "search", "大冲", "房东直租", "--limit", "5"),
-                     self.cli("agent-reach", "read", SIGNED, "--backend", "opencli"),
-                     {"via": "mcp", "tool": "search_feeds", "arguments": {"keyword": QUERY}},
-                     {"via": "mcp", "tool": "get_feed_detail",
-                      "arguments": {"feed_id": NOTE, "xsec_token": TOKEN}},
                      {"via": "host.browser", "open": SIGNED}):
             with self.subTest(call=call):
                 self.assertTrue(xt.check_call(call))
@@ -567,40 +543,17 @@ class CheckCallTest(unittest.TestCase):
                                         QUERY, "-f", "json"]},
             {"via": "opencli", "argv": ["opencli", "twitter", "search", QUERY, "-f", "json"]},
             {"via": "opencli", "argv": "opencli xiaohongshu search 大冲"},
-            self.cli("agent-reach", "login", SIGNED), self.cli("agent-reach", "configure", "x"),
-            self.cli("agent-reach", "search", QUERY, "--backend", "public-web"),
-            self.cli("agent-reach", "search", QUERY, "-f", "json"),
+            self.cli("opencli", "search", "大冲", "房东直租", "-f", "json"),
+            {"via": "agent-reach", "argv": ["agent-reach", "xiaohongshu", "search", QUERY]},
+            {"via": "mcp", "tool": "search_feeds", "arguments": {"keyword": QUERY}},
             {"via": "host.vision", "open": SIGNED}, {"via": "manual", "argv": []},
             {"via": "host.browser", "open": "https://example.com/explore/" + NOTE},
             {"via": "host.browser",
              "open": "https://www.xiaohongshu.com/search_result?keyword=a&scope=seen"},
             {"via": "host.browser", "open": "/explore/" + NOTE}]
-        for tool in ("publish_content", "post_comment_to_feed", "reply_comment_in_feed",
-                     "like_feed", "favorite_feed", "delete_cookies", "user_profile",
-                     "get_my_profile", "list_notifications", "get_login_qrcode",
-                     "check_login_status", "publish_with_video", ["search_feeds"]):
-            refused.append({"via": "mcp", "tool": tool, "arguments": {"keyword": QUERY}})
-        refused += [
-            {"via": "mcp", "tool": "search_feeds",
-             "arguments": {"keyword": QUERY, "filters": {"search_scope": "已看过"}}},
-            {"via": "mcp", "tool": "search_feeds",
-             "arguments": {"keyword": QUERY, "filters": {"location": "同城"}}},
-            {"via": "mcp", "tool": "get_feed_detail",
-             "arguments": {"feed_id": "A" * 24, "xsec_token": TOKEN}},
-            {"via": "mcp", "tool": "get_feed_detail",
-             "arguments": {"feed_id": NOTE, "xsec_token": TOKEN, "comment": "好"}},
-            {"via": "mcp", "tool": "get_feed_detail",
-             "arguments": {"feed_id": NOTE, "xsec_token": TOKEN, "limit": 500}}]
         for call in refused:
             with self.subTest(call=call), self.assertRaises(ValueError):
                 xt.check_call(call)
-
-    def test_tool_lists_are_filtered(self):
-        names = ["publish_content", "search_feeds", "like_feed", "get_feed_detail",
-                 "user_profile", "delete_cookies"]
-        self.assertEqual(xt.filter_tools("mcp", names), ["search_feeds", "get_feed_detail"])
-        self.assertEqual(xt.filter_tools("opencli", ["xiaohongshu publish",
-                                                     "xiaohongshu note"]), ["xiaohongshu note"])
 
 
 class OpenCliTest(unittest.TestCase):
@@ -811,7 +764,7 @@ class CliTest(unittest.TestCase):
         argv = self.call("route", "--action", "read", "--have", "opencli", "--url", SIGNED)
         call = dict(argv["steps"][0]["calls"][0], via="opencli")
         self.assertEqual(self.call("check-call", data=call), {"allowed": True})
-        self.assertIn("get_feed_detail", self.call("allowlist")["mcp"])
+        self.assertEqual(set(self.call("allowlist")), {"opencli", "host.browser"})
         attempt = self.call("opencli-attempt", "search", "--exit-code", "77",
                             "--observed-at", SEEN, data="")
         self.assertEqual(attempt["code"], "NEED_LOGIN")

@@ -12,8 +12,6 @@
 | `host.vision` | 模型能看到截图或图片，包括 Computer Use |
 | `manual` | 用户给的文字、截图转写或链接 |
 | `opencli` | 用户已配置的 OpenCLI 小红书适配器 |
-| `mcp` | 用户已配置的小红书只读 MCP 工具，例如 xiaohongshu-mcp |
-| `agent-reach` | Agent Reach。它读小红书时底层仍走 OpenCLI，回执会同时注明两者 |
 
 纯对话环境只有 `manual`，只能整理用户给的材料，不能声称运行过脚本、实搜过或读写过历史。没有配置的工具不要安装，也不要代用户登录。
 
@@ -22,19 +20,19 @@
 ```bash
 python3 -B xhs_source.py describe --action read
 python3 -B xhs_source.py route --local --action search --have opencli,host.browser --query '大冲新城花园 房东直租'
-python3 -B xhs_source.py route --local --action read --have mcp,host.browser --url '<搜索结果给出的笔记链接>'
+python3 -B xhs_source.py route --local --action read --have opencli,host.browser --url '<搜索结果给出的笔记链接>'
 ```
 
 `route --local` 会分别核对 OpenCLI 的搜索、正文和评论命令。缺少评论命令仍可读正文。检查结果在 `preflight` 中，不验证登录、授权或签名有效性。
 
 `route` 为每个需要读的部分选一条路径。读帖分四部分：`body` 正文、`author_replies` 作者回复、`images` 图片中的文字、`share_link` 可重开的分享链接。搜索只有 `results`。
 
-- **优先级**：已配置的 MCP，其次 OpenCLI，再次 Agent Reach，然后是浏览器可见结构，最后才用视觉。图片文字只能靠 `host.vision`，分享链接只能靠 `host.browser`。
+- **优先级**：已配置的 OpenCLI，其次是浏览器可见结构，最后才用视觉。图片文字只能靠 `host.vision`，分享链接只能靠 `host.browser`。
 - **只缺一部分时只补那部分**。例如正文已读、回复缺失，就加 `--need author_replies`。
-- **读帖需要带 `xsec_token` 的完整链接**，命令行和 MCP 才能用。只有站内路径时 `route` 只给浏览器路径，并在 `hint` 中说明。
+- **读帖需要带 `xsec_token` 的完整链接**，OpenCLI 才能用。只有站内路径时 `route` 只给浏览器路径，并在 `hint` 中说明。
 - **用户指定了唯一工具**时加 `--only 工具`，失败后不换路径。
 
-输出中的 `steps[].calls` 是要执行的调用：`argv` 是命令行，`tool` 和 `arguments` 是 MCP 调用，`open` 是浏览器要打开的页面。`fallback` 是出现临时故障时唯一可换的独立路径。`unavailable` 中的部分没有可用路径，回执里要列为缺项。
+输出中的 `steps[].calls` 是要执行的调用：`argv` 是命令行，`open` 是浏览器要打开的页面。`fallback` 是出现临时故障时唯一可换的独立路径。`unavailable` 中的部分没有可用路径，回执里要列为缺项。
 
 ## 3. 失败后怎么办
 
@@ -43,11 +41,11 @@ python3 -B xhs_source.py route --local --action read --have mcp,host.browser --u
 | 类别 | 错误码 | 做法 |
 |---|---|---|
 | 受阻 | `NEED_LOGIN` `CAPTCHA` `RATE_LIMITED` `ACCESS_RESTRICTED` | 立即停止小红书的自动操作。请用户本人在官方页面处理。不重试，不换工具、账户、截图或镜像。本轮其余小红书动作记为未执行，错误码用 `SOURCE_STOPPED`。其他独立来源照常 |
-| 临时 | `TIMEOUT` `TOOL_ERROR` `TOOL_UNAVAILABLE` `NO_CONTENT` `BUSY` | 每个动作最多换一次独立路径。OpenCLI 和 Agent Reach 算同一路径，浏览器和视觉也算同一路径。失败过的路径本动作内不再使用 |
+| 临时 | `TIMEOUT` `TOOL_ERROR` `TOOL_UNAVAILABLE` `NO_CONTENT` `BUSY` | 每个动作最多换一次独立路径。浏览器和视觉算同一路径。失败过的路径本动作内不再使用 |
 | 终止 | `NOT_FOUND` `BAD_INPUT` `POLICY_DENIED` | 停止本动作，换路径也没有用 |
 | 未执行 | `NO_ROUTE` `SKIPPED` `SOURCE_STOPPED` `POLICY_DENIED` | 交一份 `not_attempted` 回执说明原因 |
 
-工具返回“无结果”不等于确认零条。OpenCLI 的 `EMPTY_RESULT` 和成功返回的空列表，以及 Agent Reach 的 “returned no notes”，都记为 `NO_CONTENT`。只有页面明确显示没有匹配的笔记，才在尝试中写 `"result": "empty"`。OpenCLI 读帖遇到风控时已经冷却后重试过一次，再返回 `SECURITY_BLOCK` 就不能再调用。
+工具返回“无结果”不等于确认零条。OpenCLI 的 `EMPTY_RESULT` 和成功返回的空列表都记为 `NO_CONTENT`。只有页面明确显示没有匹配的笔记，才在尝试中写 `"result": "empty"`。OpenCLI 读帖遇到风控时已经冷却后重试过一次，再返回 `SECURITY_BLOCK` 就不能再调用。
 
 | 上游返回 | 记为 |
 |---|---|
@@ -60,22 +58,14 @@ python3 -B xhs_source.py route --local --action read --have mcp,host.browser --u
 | OpenCLI `BROWSER_CONNECT`、`ADAPTER_LOAD`、`CONFIG`，退出码 69、78 | `TOOL_UNAVAILABLE` |
 | OpenCLI `ARGUMENT`，退出码 2 | `BAD_INPUT` |
 | OpenCLI 其他错误码或无法解析的输出 | `TOOL_ERROR` |
-| Agent Reach `NEED_LOGIN`、`RATE_LIMITED`、`TIMEOUT`、`NOT_FOUND`、`BAD_INPUT`、`BUSY` | 同名错误码 |
-| Agent Reach `PLATFORM_BLOCKED` | `CAPTCHA` |
-| Agent Reach `NEED_SETUP` | `TOOL_UNAVAILABLE` |
-| Agent Reach `UPSTREAM_BROKEN` | `TOOL_ERROR`，提示没有笔记时记 `NO_CONTENT` |
-| MCP 提示未登录 | `NEED_LOGIN` |
-| MCP 调用出错 | `TOOL_ERROR` |
 
 ## 4. 只读调用名单
 
-以下名单对照 OpenCLI `f0a9f7d`、Agent Reach `3bf3f00` 和 xiaohongshu-mcp `9aa8366` 的源码核对。`allowlist` 命令会打印同一份名单。
+以下名单对照 OpenCLI `f0a9f7d` 的源码核对。`allowlist` 命令会打印同一份名单。
 
 | 路径 | 允许 | 说明 |
 |---|---|---|
 | OpenCLI | `xiaohongshu search`、`note`、`comments` | 只用 `-f json`。搜索只开放 `--limit`、`--sort`、`--note-type`、`--publish-time`，不开放按浏览记录或定位筛选的 `--scope` 和 `--location` |
-| Agent Reach | `xiaohongshu search`、`read`、`comments` | `--backend` 只能是 `opencli` |
-| MCP | `search_feeds`、`get_feed_detail` | 列工具时只展示这两个，不开放按浏览记录或定位筛选 |
 | 浏览器 | 小红书搜索页、笔记页 | 不调用站内接口，不读取 Cookie |
 
 发帖、评论、回复、点赞、收藏、关注、删除、下载、私信、查看个人主页和个人通知一律拒绝。执行前把调用交给 `check-call` 检查。宿主能拦截工具时，应同时用名单过滤工具列表。若宿主无法强制拦截，这份名单只是操作指引，不能宣称已经隔离。
@@ -136,7 +126,7 @@ echo '<回执 JSON>' | python3 -B xhs_source.py validate
 }
 ```
 
-生成的回执状态为 `partial`，缺项为 `images`。搜索材料的写法如下，样例中的结果来自 MCP。
+生成的回执状态为 `partial`，缺项为 `images`。搜索材料的写法如下，样例中的结果来自浏览器。
 
 ```json
 {
@@ -146,7 +136,7 @@ echo '<回执 JSON>' | python3 -B xhs_source.py validate
   "limit": 20,
   "observed_at": "2026-12-18T09:58:00+08:00",
   "attempts": [{
-    "via": "mcp",
+    "via": "host.browser",
     "result": "ok",
     "parts": ["results"],
     "items": [
@@ -172,7 +162,7 @@ printf '%s' "$out" | python3 -B xhs_source.py opencli-attempt comments --exit-co
 
 OpenCLI 评论只用来摘作者回复，不能证明读全。它的 JSON 只有评论行，没有评论总数、是否还有更多或滚动停滞的信号，上游最多在标准错误里警告。少于 `--limit` 条也可能是加载停滞，楼中楼只展开有限几轮，纯图片评论连同其下回复都会被跳过。因此转换结果固定为 `partial`，`parts` 为空，只保留与作者 ID 相符且能在原文找到的摘录，`author_replies` 留在缺项。没有评论、总数读不出和只有纯图片评论时都返回空列表，记为 `NO_CONTENT`。
 
-要把作者回复计入已读，须另有一次尝试看完整个评论区：浏览器展开全部评论和回复直到不再加载，或用户本人核对后说明。记为 `host.browser` 或 `manual` 尝试，`parts` 写 `author_replies`，没有新摘录也可以。补这一步时，`route` 的 `--have` 不再列 OpenCLI 和 Agent Reach。
+要把作者回复计入已读，须另有一次尝试看完整个评论区：浏览器展开全部评论和回复直到不再加载，或用户本人核对后说明。记为 `host.browser` 或 `manual` 尝试，`parts` 写 `author_replies`，没有新摘录也可以。补这一步时，`route` 的 `--have` 不再列 OpenCLI。
 
 ```json
 {
@@ -231,13 +221,13 @@ OpenCLI 评论只用来摘作者回复，不能证明读全。它的 JSON 只有
  "error": {"code": "SOURCE_STOPPED"}}
 ```
 
-Agent Reach 超时后换浏览器补读：
+OpenCLI 超时后换浏览器补读：
 
 ```json
 {"schema": "source-result/1", "source": "xiaohongshu", "action": "read",
  "input": {"key": "xiaohongshu:note:000000000000000000000001"},
- "via": ["agent-reach", "opencli", "host.browser"], "status": "partial",
- "attempts": [{"via": "agent-reach", "result": "failed", "code": "TIMEOUT"},
+ "via": ["opencli", "host.browser"], "status": "partial",
+ "attempts": [{"via": "opencli", "result": "failed", "code": "TIMEOUT"},
               {"via": "host.browser", "result": "ok"}],
  "items": [{"key": "xiaohongshu:note:000000000000000000000001",
             "observed_at": "2026-12-18T10:05:00+08:00", "source_time": "2026-12-17",
@@ -247,7 +237,7 @@ Agent Reach 超时后换浏览器补读：
 
 ## 6. 没有视觉时
 
-- **命令行和 MCP 只返回图片地址**，不含图中的文字。不能把它们当作读过图片。
+- **OpenCLI 只返回图片地址**，不含图中的文字。不能把它们当作读过图片。
 - **没有 `host.vision` 时**，`images` 保留为缺项。不要猜价签，也不能把没读到的金额填成 0。
 - **可以请用户转写**图片中的放租信息，作为 `manual` 尝试补上。`scope` 为 `image` 的摘录只接受视觉或用户材料。
 
@@ -283,8 +273,7 @@ Agent Reach 超时后换浏览器补读：
 
 ## 8. 其他宿主
 
-- **命令行宿主**，例如 Claude Code、Codex：用户已配置 OpenCLI 或 Agent Reach 时，按 `route` 给出的 `argv` 执行，先过 `check-call`。浏览器扩展、agent-browser、Playwright MCP 都按 `host.browser` 处理，操作原则同第 7 节。
-- **只接了 MCP 的客户端**：列工具时只展示 `search_feeds` 和 `get_feed_detail`，每次调用前检查参数。
+- **命令行宿主**，例如 Claude Code、Codex：用户已配置 OpenCLI 时，按 `route` 给出的 `argv` 执行，先过 `check-call`。浏览器扩展、agent-browser、Playwright MCP 都按 `host.browser` 处理，操作原则同第 7 节。
 - **纯对话**：只能处理 `manual` 材料。回复中写明“仅整理你提供的材料，未实搜”。
 
 ## 9. 实测记录

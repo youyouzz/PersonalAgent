@@ -30,10 +30,9 @@ ACTIONS = ("search", "read")
 WRITE_ACTIONS = frozenset((
     "comment", "reply", "like", "unlike", "favorite", "collect", "follow", "unfollow", "publish",
     "post", "delete", "message", "send", "share", "upload", "edit", "download", "login"))
-VIAS = ("host.browser", "host.vision", "manual", "opencli", "mcp", "agent-reach")
-# Paths in one group share a failure: Agent Reach drives OpenCLI, vision reads the host page.
-GROUP = {"host.browser": "host", "host.vision": "host", "manual": "manual",
-         "opencli": "opencli", "agent-reach": "opencli", "mcp": "mcp"}
+VIAS = ("host.browser", "host.vision", "manual", "opencli")
+# Paths in one group share a failure: vision reads the host page.
+GROUP = {"host.browser": "host", "host.vision": "host", "manual": "manual", "opencli": "opencli"}
 STATUSES = ("ok", "partial", "empty", "blocked", "failed", "not_attempted")
 RESULTS = ("ok", "partial", "empty", "blocked", "failed")
 PARTS = {"search": ("results",), "read": ("body", "author_replies", "images", "share_link")}
@@ -335,12 +334,7 @@ def _check_attempts(attempts, action):
 
 
 def _paths(attempts):
-    paths = []
-    for attempt in attempts:
-        paths.append(attempt["via"])
-        if attempt["via"] == "agent-reach":
-            paths.append("opencli")
-    return list(dict.fromkeys(paths))
+    return list(dict.fromkeys(attempt["via"] for attempt in attempts))
 
 
 def _scope(action, value):
@@ -421,7 +415,7 @@ def validate_result(data, *, now=None):
     inputs = _input(data.get("input"), action, items)
     via = _string_list(data["via"], VIAS, "via")
     if set(via) != set(_paths(attempts)):
-        raise ValueError("via 须列出全部尝试过的路径，经 Agent Reach 时还要注明 opencli")
+        raise ValueError("via 须列出全部尝试过的路径")
     missing = _string_list(data["missing"], PARTS[action], "missing")
     error = data["error"]
     if error is not None:
@@ -503,7 +497,7 @@ def _material_attempt(raw, action):
     result = attempt["result"]
     parts = _string_list(raw.get("parts", ["results"] if result == "empty" else []),
                          PARTS[action], "parts")
-    if attempt["via"] in ("opencli", "agent-reach") and "author_replies" in parts:
+    if attempt["via"] == "opencli" and "author_replies" in parts:
         raise ValueError("OpenCLI 评论样本不能证明读完了 author_replies，保留摘录并标 partial")
     entries = raw.get("items", [])
     if not isinstance(entries, list):
@@ -666,7 +660,7 @@ def main(argv=None):
     plan.add_argument("--query")
     plan.add_argument("--sort", default="latest", choices=SORTS)
     plan.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
-    plan.add_argument("--url", help="笔记链接，带 xsec_token 时才可用结构化工具")
+    plan.add_argument("--url", help="笔记链接，带 xsec_token 时才可用 OpenCLI")
     plan.add_argument("--comment-limit", type=int, default=DEFAULT_LIMIT)
     commands.add_parser("check-call", help="检查一次工具调用是否在只读名单内")
     commands.add_parser("allowlist", help="列出各路径允许的只读操作")

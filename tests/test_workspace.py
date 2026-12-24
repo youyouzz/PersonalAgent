@@ -95,7 +95,6 @@ class RoundTripTest(Base):
     def test_default_root_is_under_home(self):
         with mock.patch.dict(os.environ, {"HOME": str(self.tmp)}):
             del os.environ["PERSONAL_AGENT_HOME"]
-            os.environ.pop("RENTAGENT_HOME", None)
             store = Store("t", profile="p")
             self.assertEqual(store.path, self.tmp / ".local/share/personal-agent/p/xhs-rent/t.jsonl")
             self.assertEqual(store.read(), [])

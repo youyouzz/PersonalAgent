@@ -5,7 +5,7 @@ Parameters and path order are read from xhs_source and xhs_tools, so `route` sta
 
 from sources.xiaohongshu.xhs_source import (ACTIONS, DEFAULT_LIMIT, MAX_COMMENT_LIMIT, MAX_ITEMS,
                                             MAX_QUERY, PARTS, SCOPES, SORTS)
-from sources.xiaohongshu.xhs_tools import PREFERENCE, STRUCTURED
+from sources.xiaohongshu.xhs_tools import PREFERENCE
 
 SCOPE = {action: list(SCOPES[action]) for action in ACTIONS}
 _UNSIGNED = "读帖要用搜索结果给出的带 xsec_token 的完整链接。只有站内路径或缺签名时，只能走浏览器或视觉"
@@ -13,12 +13,10 @@ _UNSIGNED = "读帖要用搜索结果给出的带 xsec_token 的完整链接。�
 DESCRIBE = {
     "example": {"search": {"query": "大冲 房东直租"},
                 "read": {"url": "https://www.xiaohongshu.com/explore/000000000000000000000001"}},
-    "paths": {"mcp": {"login": "required", "account": "credential"},
-              "opencli": {"login": "unknown", "account": "browser"},
-              "agent-reach": {"login": "unknown", "account": "browser", "note": "底层仍走 OpenCLI，与它算同一路径"}},
+    "paths": {"opencli": {"login": "unknown", "account": "browser"}},
     "about": {"search": "工具返回无结果记为 NO_CONTENT，只有页面明确无匹配才算 empty",
               "read": _UNSIGNED},
-    "notes": {"read": {**{via: "缺 xsec_token 签名时不可用" for via in STRUCTURED},
+    "notes": {"read": {"opencli": "缺 xsec_token 签名时不可用",
                        "host.browser": "分享链接只能靠浏览器取得", "host.vision": "图片中的文字只能靠视觉读取"}},
 }
 
@@ -31,7 +29,7 @@ def describe_params(action):
             "sort": {"required": False, "type": "string", "default": SORTS[0], "choices": list(SORTS)},
             "limit": {"required": False, "type": "integer", "default": DEFAULT_LIMIT, "min": 1,
                       "max": MAX_ITEMS["search"],
-                      "means": "OpenCLI 和 Agent Reach 读取的笔记卡片数。MCP 搜索不接受数量"}}
+                      "means": "OpenCLI 读取的笔记卡片数"}}
     return {
         "url": {"required": True, "type": "string", "means": _UNSIGNED},
         "need": {"required": False, "type": "array", "choices": list(PARTS["read"]),

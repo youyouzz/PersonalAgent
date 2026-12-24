@@ -2,8 +2,6 @@
 
 from datetime import date, datetime, timedelta, timezone
 import re
-import os
-from pathlib import Path
 
 from batches import coverage_report
 from core.receipts import fingerprint
@@ -23,15 +21,10 @@ LABELS = {"role": "发布方", "status": "招租状态", "contract": "签约关�
 
 
 def open_store(task, profile="default"):
-    """Honor pre-rename workspaces without importing filesystem locks for one-shot use."""
+    """Import filesystem locks only when a task is actually tracked."""
     from core.workspace import Store
 
-    root = os.environ.get("PERSONAL_AGENT_HOME") or os.environ.get("RENTAGENT_HOME")
-    if not root:
-        legacy = Path.home() / ".local" / "share" / "rentagent"
-        if legacy.is_dir():
-            root = legacy
-    return Store(task, profile, skill="xhs-rent", schema=EVENT, root=root)
+    return Store(task, profile, skill="xhs-rent", schema=EVENT)
 
 
 def conditions(values):

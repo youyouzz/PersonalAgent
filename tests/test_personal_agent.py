@@ -25,7 +25,6 @@ class PersonalAgentTest(unittest.TestCase):
         self.tmp = Path(folder.name)
         self.env = {**os.environ, "HOME": str(self.tmp), "PYTHONPATH": "", "PYTHONNOUSERSITE": "1"}
         self.env.pop("PERSONAL_AGENT_HOME", None)
-        self.env.pop("RENTAGENT_HOME", None)
 
     def run_cli(self, *args, script=ROOT / "agent.py", data=None, fail=False):
         proc = subprocess.run([sys.executable, "-B", str(script), *args],
@@ -111,20 +110,16 @@ class PersonalAgentTest(unittest.TestCase):
                          ([("screen", ["price", "photo"], None)], []))
         self.assertEqual(select_paths(["photo"], paths, pref, paths, only="tool"), ([], ["photo"]))
 
-    def test_existing_workspace_and_explicit_home_precedence(self):
-        legacy = self.tmp / ".local/share/rentagent"
-        self.env["RENTAGENT_HOME"] = str(legacy)
+    def test_explicit_home_overrides_the_default_workspace(self):
         cmd = ("skill", "xhs-rent")
-        self.run_json(*cmd, "track", "--task", "demo", "--run", "legacy", data=[])
-        self.env.pop("RENTAGENT_HOME")
-        self.assertEqual(self.run_json(*cmd, "view", "--task", "demo")["最近轮次"], "legacy")
-        self.env["RENTAGENT_HOME"] = str(legacy)
+        self.run_json(*cmd, "track", "--task", "demo", "--run", "default", data=[])
+        self.assertTrue((self.tmp / ".local/share/personal-agent/default/xhs-rent").is_dir())
         self.env["PERSONAL_AGENT_HOME"] = str(self.tmp / "override")
         self.run_cli(*cmd, "view", "--task", "demo", fail=True)
         self.run_json(*cmd, "track", "--task", "demo", "--run", "new", data=[])
         self.assertEqual(self.run_json(*cmd, "view", "--task", "demo")["最近轮次"], "new")
         self.env.pop("PERSONAL_AGENT_HOME")
-        self.assertEqual(self.run_json(*cmd, "view", "--task", "demo")["最近轮次"], "legacy")
+        self.assertEqual(self.run_json(*cmd, "view", "--task", "demo")["最近轮次"], "default")
 
     def test_local_references_in_skill_and_source_guides(self):
         for folder in ("skills", "sources"):

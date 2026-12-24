@@ -19,6 +19,8 @@
 
 平台也可以单独用，读取范围和局限见各来源指南。首版的选型调研、实施计划和验收记录已从仓库移除，需要时查看[归档版本](https://github.com/youyouzz/PersonalAgent/tree/be4c9b9406657c2bce24f5bf5148de63d6cda90c/docs)。
 
+经济分析、金融数据和投资研究不在本仓库，统一由 FinQc 处理。
+
 ## 从哪里开始
 
 用助手打开仓库，按 [AGENTS.md](AGENTS.md) 选择技能。可以直接这样说。
@@ -43,82 +45,25 @@ python3 -B agent.py list
 
 # 只显示技能说明，不会启动模型、访问网页或写入笔记
 python3 -B agent.py skill social-news
-python3 -B agent.py skill collect
-python3 -B agent.py skill investigate
-python3 -B agent.py skill wrap-up
-python3 -B agent.py skill travel
-python3 -B agent.py skill video-digest
 python3 -B agent.py skill recall --help
-python3 -B agent.py skill library-maintenance --help
 
 # 查询接口要求，再按本机具备且获准的能力生成步骤
 python3 -B agent.py source taobao describe --action reviews
-python3 -B agent.py source trip describe --action trains
-python3 -B agent.py source taobao route --local --action sku --target 900000000001 --have opencli,host.browser
 python3 -B agent.py source xiaohongshu route --local --action search --have host.browser --query "深圳 二手沙发"
 
-# 生成购物检索步骤，回放五个虚构报价
-python3 -B agent.py skill shopping plan --local --query '示例 A 四件套' --have host.browser
-python3 -B agent.py skill shopping plan --local --query '示例 A 四件套' --include-1688 --overseas --have opencli
+# 用虚构样例离线回放购物比价、租房筛选和音乐偏好
 python3 -B agent.py skill shopping compare < tests/fixtures/shopping.json
-
-# 查看外部 CLI 是否在 PATH，生成淘宝详情读取命令
-python3 -B agent.py source taobao doctor
-python3 -B agent.py source taobao route --local --action detail --target 900000000001 --have opencli
-
-# 使用租房技能生成检索计划，并回放一批虚构材料
-python3 -B agent.py skill xhs-rent plan --brief --community 大冲新城花园 --alias 大涌新城花园
 python3 -B agent.py skill xhs-rent rank --today 2026-12-18 --budget 5600 < tests/fixtures/xhs-out-of-order.json
+python3 -B agent.py skill music-recommend profile < tests/fixtures/qqmusic/demo.json
 ```
 
-购物样例中，39 元的枕套单列，天猫四件套按 299 + 8 − 30 得到 277 元，与拼多多同款单买价 280.50 元同组。拼多多 257.90 元的券后拼单资格尚未确认，闲鱼缺交付成本，两条都留在待核区。可直接查看[输入样例](tests/fixtures/shopping.json)和[比价流程](skills/shopping/references/workflow.md)。
-
-### 公开搜索
-
-自然提问即可。助手按 [search](skills/search/SKILL.md) 识别证据类型，规划器按本轮获准的路径选一处。一般问题默认查宿主网页，找相关研究优先 Exa，查论文题名、影视资料或公众号线索优先 AnySearch，消歧和结构化关系优先 Wikidata。用户指定的来源、离线范围和个人知识库规则优先。
-
-```sh
-# 只做本机规划，不联网
-python3 -B agent.py skill search plan --local --intent research --query "城市绿地降温 实地研究" --have host.websearch,exa-mcp
-python3 -B agent.py skill search plan --local --intent research --query "城市绿地降温 实地研究" --tried exa --gap blocked --have host.websearch
-
-# 实际查询公开实体，仅在已获准时执行
-python3 -B agent.py source wikidata describe --action search
-python3 -B agent.py skill search run --local --intent entity --query 上海 --have wikidata-mcp --limit 3
-```
-
-三条新路径可由宿主连接官方远程 MCP，也可由本机 Python 标准库直连。两种入口共用服务和匿名限额，同一查询只执行一次。连接地址及客户端标识见各来源指南。无需密钥，遇限流就停止该来源。脚本只执行选中的一次匿名检索，其他来源交回宿主执行。结果中的摘要只作线索。
-
-### 经济与金融研究
-
-经济公报、人口专题、换汇测算和预测复盘已迁至 FinQc 的 `china-macro` 技能。全球市场位置和长期资产配置也在 FinQc 中研究。PersonalAgent 继续提供通用检索和既有笔记回顾。
+各技能的完整用法见对应的 `SKILL.md`。各平台的参数、登录要求、额度和失败处理见 `sources/<平台>/hosts.md`，`describe` 的输出也会说明各字段含义。实际读取前先确认宿主已获准访问该平台，离线回放不能证明线上页面或账号可用。
 
 ### 本地密钥与公开仓库
 
 克隆后请使用自己的凭据。优先通过系统钥匙串或当前进程的环境变量提供密钥。不要把密钥粘贴到聊天、源码、示例、个人笔记或提交说明里。项目不会自动加载 `.env`。
 
 [`.gitignore`](.gitignore) 会忽略常见的本地凭据文件，但无法保护已经跟踪的文件。安装 [Gitleaks](https://github.com/gitleaks/gitleaks) 后，可在仓库根目录执行 `gitleaks git --staged --redact=100` 检查暂存内容。仓库的[扫描配置](.gitleaks.toml)保留默认规则，并补充了 QQ 音乐密钥格式。发现已公开的密钥时，先在签发平台撤销并更换。
-
-### QQ 音乐个性化推荐
-
-先用虚构样例离线回放。两条命令都不联网、不留存记录。
-
-```sh
-python3 -B agent.py skill music-recommend profile < tests/fixtures/qqmusic/demo.json
-python3 -B agent.py skill music-recommend rank --scene 深夜 --strict-scene --count 3 < tests/fixtures/qqmusic/demo.json
-```
-
-在线查询按[接入指南](sources/qqmusic/hosts.md)配置进程环境变量 `QQMUSIC_API_KEY` 或 macOS 钥匙串，并逐项确认授权。以下示例只读月报、每日推荐和电台。要排除收藏，另用 `--playlist` 指定作为收藏的歌单 ID 或完整链接。可用 `--candidate-playlist` 提供候选，两种用途分开。没有提供「我喜欢」时，不承诺推荐曲目全部未收藏。
-
-```sh
-python3 -B agent.py source qqmusic describe --action report
-python3 -B agent.py source qqmusic describe --action daily
-python3 -B agent.py source qqmusic describe --action radio
-python3 -B agent.py skill music-recommend plan --local --have qqmusic-api --period month --daily --radio
-python3 -B agent.py skill music-recommend recommend --via qqmusic-api --period month --daily --radio --count 30
-```
-
-详见[排序、场景注释及回放](skills/music-recommend/references/workflow.md)。这里的 collect 子命令仅把指定数据的回执输出到标准输出。个人音乐数据不写入知识库或仓库。
 
 ### 个人生活知识库
 
@@ -134,38 +79,7 @@ if [ -f ../P-LifeLibrary/README.md ] && [ ! -e ./P-LifeLibrary ] && [ ! -L ./P-L
 fi
 ```
 
-助手先读库内导航，再按 [recall](skills/recall/SKILL.md) 跨目录查找资料。脚本只用 Python 标准库，在内存中生成目录。宿主助手根据问题理解主题、扩展检索词、选择原文和归纳证据。命令行也能独立筛选候选。
-
-```sh
-library="${PERSONAL_AGENT_LIFE_LIBRARY:-./P-LifeLibrary}"
-cat "$library/README.md"
-python3 -B agent.py skill recall index
-python3 -B agent.py skill recall search 退休 降息 租金
-python3 -B agent.py skill recall search --tag 养老
-python3 -B agent.py skill recall search --literal 现金流 --limit 20
-# 将示例路径和行号替换为查询返回的值
-python3 -B agent.py skill recall read '示例/长期计划.md' --line 18 --count 12
-python3 -B agent.py skill library-maintenance
-```
-
-检索会扫描可读的 Markdown 和 CSV，包括未列入导航的文件。根导航、助手规则、隐藏文件、附件和库内软链接不作为检索资料。多词查询取并集，标题、标签和小节优先，正文与 CSV 记录补漏。对较长的中文问句，`related` 标出字词重合的近似候选。使用 `--literal` 可关闭近似匹配。返回行号从 1 开始。结合 `coverage`、`missing`、`metadata_issues` 区分扫描缺口、返回条数限制、标签缺失和未命中。
-
-笔记的标签和一句话摘要随正文保存，详见 [collect 入库格式](skills/collect/SKILL.md#入库时维护检索信息)。旧笔记无须迁移也可检索。CSV 保持原格式，目录只提取相对路径、文件标题和已有的标签列，不保存账单行。可选的 `index.json` 只保存在原库，供其他工具直接读目录。运行 `python3 -B skills/collect/scripts/index.py` 只检查快照。明确授权入库后加 `--write` 生成或刷新快照。查库不依赖快照，手动改过的笔记也能立即找到。
-
-查询默认只读，不写入任务历史。目录不可访问或只读到部分资料时，说明限制并继续处理可用材料。只在用户明确要求更新知识库时改动原库，笔记、附件和真实索引留在库内。
-
-### 实际读取平台
-
-明确要求查看淘宝购物车时，按[购物车指南](sources/taobao/hosts.md#5-按需只读购物车)使用 OpenCLI 的只读动作 `cart`。默认购物搜索不读取购物车，也不把购物车展示价纳入比价。
-
-- 用 `source <平台> describe --action <动作>` 查参数和示例。`paths` 按路径列出执行者、登录要求、额度消耗、可读部分和局限。`local` 的 `true` 表示本机依赖检查通过，`false` 表示确定缺少依赖，`null` 表示无法判断。登录、权限和剩余额度仍需宿主确认。
-- 生成本机步骤时给 `route` 或购物 `plan` 加 `--local`。它只从 `--have` 声明的已授权路径中排除确定不可用的选项，原因见 `preflight`。例如缺少淘宝 SKU 命令时，声明了浏览器才会保留浏览器。为其他机器生成计划时可省略 `--local`。`describe`、`doctor` 和计划命令都不会访问平台。
-- 电商来源和知乎支持用 `run --via opencli` 或 `run --via zhihu-cli` 显式执行相应只读动作。知乎 CLI 会识别 macOS 和 Linux 上的官方安装目录，可用 `PERSONAL_AGENT_ZHIHU_CLI` 指定其他绝对路径。调用可能消耗额度，另需 `--allow-metered`。浏览器和知乎 MCP 由宿主操作。小红书沿用[自己的接入流程](sources/xiaohongshu/hosts.md)。
-- [Trip.com](sources/trip/hosts.md) 可用 `run --via trip-mcp` 通过 Python 标准库直连官方 MCP，无需账号或密钥。宿主已接入同一服务时，也可由宿主查询后用 `normalize` 整理结果。两种方式选一种。国际站报价仅供参考，预订前须复核价格和余量。
-- 视频标题优先用宿主 WebSearch。获准使用对应平台的浏览器会话后，[B 站](sources/bilibili/hosts.md) 和 [YouTube](sources/youtube/hosts.md) 可用 `--via opencli-text` 直接读官方已有字幕，不打开首页或播放页。B 站原有 `--via opencli` 会打开首页，只有宿主已阻止媒体请求时才可声明 `--media-blocked`。YouTube 也支持单独选用匿名文本读取器。两者都支持直接整理给定字幕。
-- 视频总结在 `run` 或 `normalize` 的 `--action read` 后加 `--for-digest`，把所选字幕轨的全部可用文本按编号交给当前助手。命令只准备材料，助手读完后跨段合并观点，默认不输出时间线。两边的文本读取器都可在明确要求时用 `--copy` 或 `--copy timed` 写入 macOS 剪贴板。
-- 现成工具输出交给平台的 `normalize`，按顺序把回执数组交给购物技能的 `prepare`。宿主对照证据核实具体规格、价格条件和评论归属，再运行 `compare`。仅用户给材料时可以直接整理成商品事实，不需要安装外部 CLI。
-- 登录、验证、额度、限流或平台限制会阻止继续访问该来源。空返回、读取不完整、明确没有匹配分别报告。离线回放验证接口和判断规则，不能保证线上页面或账号可用。
+检索、入库和体检分别见 [recall](skills/recall/SKILL.md)、[collect](skills/collect/SKILL.md) 和 [library-maintenance](skills/library-maintenance/SKILL.md)。查询默认只读，不写入任务历史。只在用户明确要求更新知识库时改动原库，笔记、附件和真实索引留在库内。
 
 ### 判断读到了多少
 
@@ -191,8 +105,8 @@ python3 -B agent.py skill library-maintenance
 | 目录或文件 | 用途 |
 |---|---|
 | [agent.py](agent.py) 和 [catalog.json](catalog.json) | 统一命令入口，登记平台动作、个人知识库、技能和指南 |
-| [core/](core/) | [通用平台入口](core/platforms.py)、[能力选择与降级](core/routing.py)、[回执校验与观察编号](core/receipts.py)、[个人工作区](core/workspace.py)、[知识库读取与索引](core/library.py)、[目录校验](core/catalog.py) |
-| [sources/](sources/) | 每个平台维护自己的读取动作、许可名单、ID 解析和回执格式。见[小红书接入](sources/xiaohongshu/hosts.md) |
+| [core/](core/) | [通用平台入口](core/platforms.py)、[回执校验与观察编号](core/receipts.py)、[个人工作区](core/workspace.py)、[知识库读取与索引](core/library.py)、[目录校验](core/catalog.py) |
+| [sources/](sources/) | 每个平台维护自己的读取动作、许可名单、ID 解析和回执格式。小红书暂有独立入口，见[小红书接入](sources/xiaohongshu/hosts.md) |
 | [skills/](skills/) | 每项任务维护一套判断规则和操作说明。见[购物比价](skills/shopping/references/workflow.md)、[租房跟踪](skills/xhs-rent/references/workflow.md)和[租房试跑示例](skills/xhs-rent/references/example.md) |
 | [tests/](tests/) | 离线回归、[测试样例](tests/fixtures/)和[直签多轮回放](tests/scenarios/xhs-rent/README.md) |
 
@@ -208,7 +122,7 @@ python3 -B agent.py skill library-maintenance
 
 ### 个人记录
 
-只查询时不写入任务历史。用户要求跟踪后，本机按个人、技能和任务隔离，默认路径为 `~/.local/share/personal-agent/<profile>/<skill>/<task>.jsonl`。用 `PERSONAL_AGENT_HOME` 指定独立的绝对路径。租房技能兼容旧的 `RENTAGENT_HOME` 和已有的 `~/.local/share/rentagent/`，不会自动迁移或删除旧数据。
+只查询时不写入任务历史。用户要求跟踪后，本机按个人、技能和任务隔离，默认路径为 `~/.local/share/personal-agent/<profile>/<skill>/<task>.jsonl`。用 `PERSONAL_AGENT_HOME` 指定独立的绝对路径。
 
 记录是本机明文，不自动同步。只保留可复查的标识和脱敏摘要。凭据、作者账号、门牌、联系方式、截图和整篇原文不入库。用户明确要求后才能导出、导入或清除。站内动作只读，不发私信、不代付款、不后台轮询。
 

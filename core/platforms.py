@@ -177,11 +177,6 @@ def local_check(source, action, via, params=None, *, argv=None):
         if command in reads:
             return result(True, f"OpenCLI 清单列出 {site} {command} 只读命令")
         return result(False, f"OpenCLI 清单未列出 {site} {command} 只读命令")
-    if argv and argv[0] == via:
-        # A plain local command, e.g. agent-reach. Only its absence is certain.
-        if not shutil.which(via):
-            return result(False, f"本机未找到 {via} 命令")
-        return result(None, f"已找到 {via}，未核对具体子命令")
     if via == "manual":
         return result(None, "仅整理已提供的材料")
     return result(None, "由宿主提供，需宿主确认是否可用")

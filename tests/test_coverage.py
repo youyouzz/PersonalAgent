@@ -70,7 +70,7 @@ class LocalCliTest(unittest.TestCase):
 
     def test_xhs_note_and_comments_are_independent(self):
         options = dict(url=SIGNED, need=["body", "author_replies"], local=True)
-        tools = ["opencli", "agent-reach", "host.browser"]
+        tools = ["opencli", "host.browser"]
         with patch.object(platforms.shutil, "which", return_value="/fake"), \
                 patch.object(platforms, "_opencli_reads", return_value=["note"]):
             result = xhs_tools.route("read", tools, **options)

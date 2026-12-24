@@ -37,6 +37,8 @@ python3 -B scripts/shop.py compare <<'JSON'
 JSON
 ```
 
+多平台的完整样例见 [shopping.json](../../../tests/fixtures/shopping.json)，在仓库根目录用 `python3 -B agent.py skill shopping compare < tests/fixtures/shopping.json` 回放。39 元的枕套单列，天猫四件套按 299 + 8 − 30 得到 277 元，与拼多多同款单买价 280.50 元同组。拼多多 257.90 元的券后拼单资格尚未确认，闲鱼缺交付成本，两条都留在待核区。
+
 - `source` 取 `taobao`、`pinduoduo`、`xianyu`、`1688`。天猫额外填 `site: "tmall"`。拼多多核实 `variant` 或 `sku_id` 和 `mode`（`single` 单买、`group` 拼单）。卡片的 `group_price` 仅供参考，拼单条件未确认时不参与排名。数字 ID 用字符串。闲鱼按单件区分。`scope` 取 `card`、`detail` 或 `sku`。只读到卡片或缺淘宝 SKU 时留在 `pending`。`observed_at` 用带时区的观察时间，不能把过往材料当作刚刚查价。
 - `match` 由宿主核实，未知时整项填 `null`。只有核实同一品牌型号、尺寸、套装数量、版本和重要配置后才统一写法。没有尺寸区别可明确写“不适用”。`condition` 取 `new`、`used`、`refurbished` 或 `unknown`。`available` 为布尔值或未知。已售罄不得参与比较。
 - 商品价 `price` 和交付成本 `shipping` 不能猜。金额用非负整数元或两位以内小数字符串，未知填 `null`。已确认包邮才填 0。价格之外另付的税费或开票加价合计填 `tax`，零售报价省略该字段时视为含税，明确有额外税费但金额未知时填 `null`，留在待核区。`price_verified` 表示这一规格的价格和计价方式已核实。`discount` 只填尚未包含在价格中的可叠加优惠合计，缺省为 0。切勿从券后价再次扣券。

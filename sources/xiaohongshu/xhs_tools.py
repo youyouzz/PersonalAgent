@@ -1,18 +1,18 @@
 """Read-only tool routes for the Xiaohongshu source: path choice, allowlist and OpenCLI output.
 
-Commands were checked against OpenCLI f0a9f7d, Agent Reach 3bf3f00 and xiaohongshu-mcp 9aa8366.
+Commands were checked against OpenCLI f0a9f7d.
 This module only builds and checks calls. The host runs them.
 """
 
 import json
 import re
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 from core.routing import select_paths
 from sources.xiaohongshu.xhs_source import (BLOCK, DEFAULT_LIMIT, FALLBACK, FINAL, GROUP, MAX_COMMENT_LIMIT,
                         MAX_ITEMS, PARTS, SORTS, VIAS,
                         _action, _code, _DAY, _excerpt, _fields, _query, _string_list,
-                        _TOKEN, note_id, note_key, page_date, parse_time, redact,
+                        note_id, note_key, page_date, parse_time, redact,
                         sensitive_reason, signed_url)
 
 
@@ -23,17 +23,14 @@ STOP_REASON = {
     "only": "用户指定了唯一工具，失败后不擅自切换",
 }
 PREFERENCE = {
-    "results": ("mcp", "opencli", "agent-reach", "host.browser", "host.vision"),
-    "body": ("mcp", "opencli", "agent-reach", "host.browser", "host.vision"),
-    "author_replies": ("mcp", "opencli", "agent-reach", "host.browser", "host.vision"),
+    "results": ("opencli", "host.browser", "host.vision"),
+    "body": ("opencli", "host.browser", "host.vision"),
+    "author_replies": ("opencli", "host.browser", "host.vision"),
     "images": ("host.vision",),
     "share_link": ("host.browser",),
 }
-STRUCTURED = ("mcp", "opencli", "agent-reach")
 ALLOWLIST = {
     "opencli": ("xiaohongshu search", "xiaohongshu note", "xiaohongshu comments"),
-    "agent-reach": ("xiaohongshu search", "xiaohongshu read", "xiaohongshu comments"),
-    "mcp": ("search_feeds", "get_feed_detail"),
     "host.browser": ("open https://www.xiaohongshu.com/search_result?keyword=…",
                      "open 已打开笔记的站内链接"),
 }
@@ -45,17 +42,6 @@ OPENCLI_OPTIONS = {
     "note": {},
     "comments": {"--limit": "limit", "--with-replies": ("true", "false")},
 }
-AGENT_REACH_OPTIONS = {"search": {"--limit": "limit", "--timeout": "seconds",
-                                  "--backend": ("opencli",)},
-                       "read": {"--timeout": "seconds", "--backend": ("opencli",)},
-                       "comments": {"--limit": "limit", "--timeout": "seconds",
-                                    "--backend": ("opencli",)}}
-MCP_ARGUMENTS = {"search_feeds": ("keyword", "filters"),
-                 "get_feed_detail": ("feed_id", "xsec_token", "load_all_comments", "limit",
-                                     "click_more_replies", "reply_limit", "scroll_speed")}
-MCP_FILTERS = {"sort_by": ("综合", "最新", "最多点赞", "最多评论", "最多收藏"),
-               "note_type": ("不限", "视频", "图文"),
-               "publish_time": ("不限", "一天内", "一周内", "半年内")}
 
 
 def _calls(via, parts, action, query, sort, limit, url, comment_limit):
@@ -64,12 +50,6 @@ def _calls(via, parts, action, query, sort, limit, url, comment_limit):
         if via == "opencli":
             return [{"argv": ["opencli", "xiaohongshu", "search", query, "--limit", str(limit),
                               "--sort", sort, "-f", "json"]}]
-        if via == "agent-reach":
-            return [{"argv": ["agent-reach", "xiaohongshu", "search", query,
-                              "--limit", str(limit)]}]
-        if via == "mcp":
-            return [{"tool": "search_feeds", "arguments": {
-                "keyword": query, "filters": {"sort_by": "最新" if sort == "latest" else "综合"}}}]
         if via == "host.browser":
             return [{"open": "https://www.xiaohongshu.com/search_result?keyword="
                      + quote(query, safe="")}]
@@ -81,19 +61,6 @@ def _calls(via, parts, action, query, sort, limit, url, comment_limit):
         if "author_replies" in parts:
             calls.append({"argv": ["opencli", "xiaohongshu", "comments", url, "--limit",
                                    str(comment_limit), "--with-replies", "true", "-f", "json"]})
-    elif via == "agent-reach":
-        if "body" in parts:
-            calls.append({"argv": ["agent-reach", "xiaohongshu", "read", url]})
-        if "author_replies" in parts:
-            calls.append({"argv": ["agent-reach", "xiaohongshu", "comments", url,
-                                   "--limit", str(comment_limit)]})
-    elif via == "mcp":
-        query_part = urlsplit(url).query
-        token = dict(p.partition("=")[::2] for p in query_part.split("&"))["xsec_token"]
-        arguments = {"feed_id": note_id(url), "xsec_token": token}
-        if "author_replies" in parts:
-            arguments.update(load_all_comments=True, click_more_replies=True, limit=comment_limit)
-        calls.append({"tool": "get_feed_detail", "arguments": arguments})
     elif via == "host.browser":
         calls.append({"open": url})
     return calls
@@ -103,19 +70,13 @@ def check_parts(action, via, parts):
     """Check each required subcommand without passing a URL, token or search text to diagnostics."""
     from core.platforms import local_check
 
-    if via not in ("opencli", "agent-reach"):
+    if via != "opencli":
         return [dict(local_check("xiaohongshu", action, via), parts=parts)]
-    if via == "agent-reach":
-        wrapper = local_check("xiaohongshu", action, via, argv=[via])
-        if wrapper["local"] is False:
-            return [dict(wrapper, parts=parts)]
     checks = []
     for part in parts:
         call, = _calls("opencli", [part], action, "", "latest", 1, "", 1)
         check = local_check("xiaohongshu", action, "opencli", argv=call["argv"])
-        if via == "agent-reach" and check["local"] is not False:
-            check.update(local=None, reason=wrapper["reason"] + "。" + check["reason"])
-        checks.append(dict(check, via=via, parts=[part]))
+        checks.append(dict(check, parts=[part]))
     return checks
 
 
@@ -161,7 +122,7 @@ def route(action, have, *, need=None, only=None, tried=(), query=None, sort="lat
                 "replacements_left": 0, **({"access_checked": False, "preflight": []} if local else {})}
     usable = have
     if action == "read" and not signed:
-        usable = [v for v in have if v not in STRUCTURED]
+        usable = [v for v in have if v != "opencli"]
     left = 0 if only else 1 - len(retryable)
     preference = PREFERENCE
     checks = []
@@ -178,7 +139,7 @@ def route(action, have, *, need=None, only=None, tried=(), query=None, sort="lat
     paths, unavailable = select_paths(need, usable, preference, GROUP, only=only,
                                       failed=[v for v, _ in failures], allow_fallback=bool(left))
     steps = []
-    for via, parts, backup in sorted(paths, key=lambda p: -1 if p[0] in STRUCTURED else VIAS.index(p[0])):
+    for via, parts, backup in sorted(paths, key=lambda p: -1 if p[0] == "opencli" else VIAS.index(p[0])):
         target = None if action == "search" else \
             signed or "https://www.xiaohongshu.com/explore/" + note_id(url)
         steps.append({"via": via, "parts": parts, "calls": _calls(
@@ -187,12 +148,12 @@ def route(action, have, *, need=None, only=None, tried=(), query=None, sort="lat
               "unavailable": unavailable, "replacements_left": left}
     if local:
         result.update(access_checked=False, preflight=checks)
-    if action == "read" and not signed and set(have) & set(STRUCTURED):
-        result["hint"] = "命令行和 MCP 读帖需要搜索结果给出的带 xsec_token 的完整链接"
+    if action == "read" and not signed and "opencli" in have:
+        result["hint"] = "命令行读帖需要搜索结果给出的带 xsec_token 的完整链接"
     return result
 
 
-def _parse_argv(argv, options, formatted):
+def _parse_argv(argv, options):
     positional, values, i = [], {}, 0
     while i < len(argv):
         arg = argv[i]
@@ -205,8 +166,6 @@ def _parse_argv(argv, options, formatted):
                     raise ValueError(f"{name} 缺少取值")
                 value, i = argv[i + 1], i + 1
             if name == "-f":
-                if not formatted:
-                    raise ValueError("该工具不接受 -f")
                 if value != "json":
                     raise ValueError("只接受 -f json 输出")
             elif name not in options:
@@ -218,9 +177,6 @@ def _parse_argv(argv, options, formatted):
                 if rule == "limit":
                     if not re.fullmatch(r"[1-9]\d?", value) or int(value) > 50:
                         raise ValueError(f"{name} 须为 1 到 50")
-                elif rule == "seconds":
-                    if not re.fullmatch(r"\d{1,3}(?:\.\d+)?", value):
-                        raise ValueError(f"{name} 须为秒数")
                 elif value not in rule:
                     raise ValueError(f"{name} 只能取 {'/'.join(rule)}")
             values[name] = value
@@ -233,67 +189,36 @@ def _parse_argv(argv, options, formatted):
 def check_call(call):
     """Raise ValueError unless a planned tool call is one of the read-only operations.
 
-    `call` is {"via": ..., "argv": [...]}, {"via": "mcp", "tool": ..., "arguments": {...}} or
-    {"via": "host.browser", "open": url}. Use it before running a command and to filter the
-    tool list a host shows the model.
+    `call` is {"via": "opencli", "argv": [...]} or {"via": "host.browser", "open": url}.
+    Use it before running a command.
     """
     if not isinstance(call, dict) or call.get("via") not in VIAS:
         raise ValueError("请给出 via 与调用内容")
     via = call["via"]
-    if via in ("opencli", "agent-reach"):
+    if via == "opencli":
         _fields(call, ("via", "argv"), ("via", "argv"), "调用")
         argv = call["argv"]
         if not isinstance(argv, list) or not all(isinstance(a, str) for a in argv):
             raise ValueError("argv 须为字符串数组")
         if len(argv) < 4:
             raise ValueError("argv 不完整")
-        if argv[0] != via or argv[1] != "xiaohongshu":
-            raise ValueError(f"只允许 {via} xiaohongshu 的只读命令")
+        if argv[0] != "opencli" or argv[1] != "xiaohongshu":
+            raise ValueError("只允许 opencli xiaohongshu 的只读命令")
         command = argv[2]
-        options = (OPENCLI_OPTIONS if via == "opencli" else AGENT_REACH_OPTIONS).get(command)
+        options = OPENCLI_OPTIONS.get(command)
         if options is None:
-            raise ValueError(f"{via} xiaohongshu {command} 不在只读名单 "
-                             f"{', '.join(ALLOWLIST[via])} 中")
-        positional, values = _parse_argv(argv[3:], options, via == "opencli")
+            raise ValueError(f"opencli xiaohongshu {command} 不在只读名单 "
+                             f"{', '.join(ALLOWLIST['opencli'])} 中")
+        positional, values = _parse_argv(argv[3:], options)
         if command == "search":
-            if via == "opencli" and len(positional) != 1:
+            if len(positional) != 1:
                 raise ValueError("search 只接受一个检索词")
-            _query(" ".join(positional))
+            _query(positional[0])
         else:
             if len(positional) != 1 or not signed_url(positional[0]):
                 raise ValueError(f"{command} 需要带 xsec_token 的完整笔记链接")
-        if via == "opencli" and values.get("-f") != "json":
+        if values.get("-f") != "json":
             raise ValueError("opencli 须加 -f json")
-        return True
-    if via == "mcp":
-        _fields(call, ("via", "tool", "arguments"), ("via", "tool", "arguments"), "调用")
-        tool, arguments = call["tool"], call["arguments"]
-        if not isinstance(tool, str) or tool not in MCP_ARGUMENTS:
-            raise ValueError(f"MCP 工具 {tool} 不在只读名单 {', '.join(ALLOWLIST['mcp'])} 中")
-        _fields(arguments, MCP_ARGUMENTS[tool],
-                ("keyword",) if tool == "search_feeds" else ("feed_id", "xsec_token"), "MCP 参数")
-        if tool == "search_feeds":
-            _query(arguments["keyword"])
-            filters = arguments.get("filters", {})
-            _fields(filters, MCP_FILTERS, (), "MCP 筛选")
-            if any(filters[k] not in MCP_FILTERS[k] for k in filters):
-                raise ValueError("MCP 筛选取值不认识")
-        else:
-            if not isinstance(arguments["feed_id"], str) or not re.fullmatch(
-                    r"[0-9a-f]{24}", arguments["feed_id"]):
-                raise ValueError("feed_id 须为 24 位小写十六进制")
-            if not isinstance(arguments["xsec_token"], str) or not _TOKEN.fullmatch(
-                    arguments["xsec_token"]):
-                raise ValueError("xsec_token 格式异常")
-            for name in ("load_all_comments", "click_more_replies"):
-                if not isinstance(arguments.get(name, False), bool):
-                    raise ValueError(name + " 须为布尔值")
-            for name in ("limit", "reply_limit"):
-                value = arguments.get(name, 1)
-                if type(value) is not int or not 1 <= value <= 50:
-                    raise ValueError(name + " 须为 1 到 50")
-            if arguments.get("scroll_speed", "normal") not in ("slow", "normal", "fast"):
-                raise ValueError("scroll_speed 只能是 slow/normal/fast")
         return True
     if via == "host.browser":
         _fields(call, ("via", "open"), ("via", "open"), "调用")
@@ -308,12 +233,6 @@ def check_call(call):
         note_id(target)
         return True
     raise ValueError(f"{via} 没有可检查的调用，由宿主按用户授权执行")
-
-
-def filter_tools(via, names):
-    """Keep only allowlisted tool names, e.g. an MCP server's tools/list."""
-    allowed = set(MCP_ARGUMENTS) if via == "mcp" else set(ALLOWLIST.get(via, ()))
-    return [name for name in names if name in allowed]
 
 
 # ── OpenCLI output to material ────────────────────────────────────────────────

@@ -64,7 +64,7 @@ JSON
 
 ## 记住一个任务
 
-只在用户请求记住或跟踪时使用。工作区在本机仓库外，默认 `~/.local/share/personal-agent/<profile>/xhs-rent/<task>.jsonl`。可用 `PERSONAL_AGENT_HOME` 指定单独的绝对路径。没有设置时兼容旧的 `RENTAGENT_HOME`，已有默认目录 `~/.local/share/rentagent/` 时继续使用它。工作区只放在可信的本地目录。任务与个人代号可用小写字母、汉字、数字、下划线和横线，不能以横线开头，最长 64 字。不得使用联系方式、门牌或账户名当代号。下列命令可带 `--profile`，默认为 `default`。
+只在用户请求记住或跟踪时使用。工作区在本机仓库外，默认 `~/.local/share/personal-agent/<profile>/xhs-rent/<task>.jsonl`。可用 `PERSONAL_AGENT_HOME` 指定单独的绝对路径。工作区只放在可信的本地目录。任务与个人代号可用小写字母、汉字、数字、下划线和横线，不能以横线开头，最长 64 字。不得使用联系方式、门牌或账户名当代号。下列命令可带 `--profile`，默认为 `default`。
 
 ```sh
 python3 -B scripts/search.py track --task 大冲 --run first --budget 5600 --today 2026-12-18 <<'JSON'

@@ -158,11 +158,10 @@ class PlatformFactsTest(unittest.TestCase):
     def test_xiaohongshu_unsigned_links(self):
         out = d.describe("xiaohongshu", "read")
         self.assertIn("xsec_token", out["params"]["url"]["means"])
-        for via in xhs_tools.STRUCTURED:
-            self.assertIn("xsec_token", " ".join(out["paths"][via]["limits"]))
-            self.assertEqual(out["paths"][via]["runner"], "host")
+        self.assertIn("xsec_token", " ".join(out["paths"]["opencli"]["limits"]))
+        self.assertEqual(out["paths"]["opencli"]["runner"], "host")
         self.assertEqual(out["paths"]["host.vision"]["evidence"]["scope"], ["body", "author_reply", "image"])
-        self.assertEqual(out["paths"]["mcp"]["evidence"]["scope"], ["body", "author_reply"])
+        self.assertEqual(out["paths"]["opencli"]["evidence"]["scope"], ["body", "author_reply"])
         self.assertEqual([v for v, p in out["paths"].items() if "images" in p["evidence"]["parts"]],
                          ["host.vision", "manual"])
         self.assertEqual(out["evidence"]["parts"], list(XHS_PARTS["read"]))

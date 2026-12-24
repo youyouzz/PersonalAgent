@@ -131,10 +131,7 @@ class PreflightTest(unittest.TestCase):
         self.assertIs(check("opencli", ["opencli", "xiaohongshu", "note", url, "-f", "json"]), True)
         self.assertIs(check("opencli", ["opencli", "xiaohongshu", "comments", url]), False)
         self.assertIsNone(check("opencli"))
-        self.assertIs(check("agent-reach", ["agent-reach", "xiaohongshu", "read", url]), False)
-        self.which["agent-reach"] = "/usr/local/bin/agent-reach"
-        self.assertIsNone(check("agent-reach", ["agent-reach", "xiaohongshu", "read", url]))
-        for via in ("mcp", "host.browser", "host.vision", "manual"):
+        for via in ("host.browser", "host.vision", "manual"):
             self.assertIsNone(check(via))
         self.manifest.unlink()
         self.assertIsNone(check("opencli", ["opencli", "xiaohongshu", "comments", url]))
