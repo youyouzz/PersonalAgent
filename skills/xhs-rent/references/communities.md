@@ -29,6 +29,8 @@ pdftotext -layout "$pdf" - | tr -d '\f' |
 
 只把首屏的 `name`、`district` 和核对过的小区链接用于发现候选。不能据此确认片区覆盖或步行距离。`avg_price` 是每平方米的售价口径，`on_sale` 是出售线索，两者都不进入租房判断。空数组表示没有取得可用名单。遇到登录或验证就停止贝壳，不运行账号检查、挂牌搜索、联系或预约命令。
 
+安居客的小区目录会遇到验证码，只看在架挂牌又会漏掉暂无房源的小区，不为此接入。[贝壳官方 CLI](https://github.com/LianjiaTech/beike-ai-platform/blob/master/cli/README.md)需要 API Key，开放平台接口要先谈合作，都没有验证过能按片区列全小区。不申请密钥、付费或调用挂牌接口。
+
 ## 深圳大冲的实际例子
 
 [南山区政府项目公示](https://www.szns.gov.cn/xxgk/bmxxgk/qcsgxj/xxgk/qt/tzgg/content/post_3779991.html)明确列出“大冲新城花园”的曾用名“大涌新城花园”，并说明项目位于科发路以南、铜鼓路以西。[贝壳的小区介绍](https://news.ke.com/sz/xiaoqu/2410905549550137.html)可以定位项目，但其建成年份和上述公示中取得规划许可的时间存在疑点，不能直接用来筛楼龄。[市住建局历史项目表](https://zjj.sz.gov.cn/attachment/0/749/749839/10193067.pdf)还分别列有“大冲城市花园”和“大冲都市花园二期”。相似名称不能互作别名。

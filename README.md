@@ -17,7 +17,7 @@
 | [travel](skills/travel/SKILL.md) | 安排行程，核对时间、交通、预算、预约和天气备选 | [携程集团 Trip.com 国际站](sources/trip/hosts.md)只读查酒店、机票、火车票和租车报价，结合用户材料、官方信息和亲历帖 |
 | [video-digest](skills/video-digest/SKILL.md) | 读完可用字幕，由助手按主题总结结论、论据、数据、分歧和适用条件 | [B 站](sources/bilibili/hosts.md)、[YouTube](sources/youtube/hosts.md) 和给定字幕 |
 
-平台也可以单独用。接入选型和局限见[调研记录](docs/跨平台个人助手与租房技能调研.md#平台接入候选)。
+平台也可以单独用，读取范围和局限见各来源指南。首版的选型调研、实施计划和验收记录已从仓库移除，需要时查看[归档版本](https://github.com/youyouzz/PersonalAgent/tree/be4c9b9406657c2bce24f5bf5148de63d6cda90c/docs)。
 
 ## 从哪里开始
 
@@ -193,9 +193,8 @@ python3 -B agent.py skill library-maintenance
 | [agent.py](agent.py) 和 [catalog.json](catalog.json) | 统一命令入口，登记平台动作、个人知识库、技能和指南 |
 | [core/](core/) | [通用平台入口](core/platforms.py)、[能力选择与降级](core/routing.py)、[回执校验与观察编号](core/receipts.py)、[个人工作区](core/workspace.py)、[知识库读取与索引](core/library.py)、[目录校验](core/catalog.py) |
 | [sources/](sources/) | 每个平台维护自己的读取动作、许可名单、ID 解析和回执格式。见[小红书接入](sources/xiaohongshu/hosts.md) |
-| [skills/](skills/) | 每项任务维护一套判断规则和操作说明。见[购物比价](skills/shopping/references/workflow.md)和[租房跟踪](skills/xhs-rent/references/workflow.md) |
+| [skills/](skills/) | 每项任务维护一套判断规则和操作说明。见[购物比价](skills/shopping/references/workflow.md)、[租房跟踪](skills/xhs-rent/references/workflow.md)和[租房试跑示例](skills/xhs-rent/references/example.md) |
 | [tests/](tests/) | 离线回归、[测试样例](tests/fixtures/)和[直签多轮回放](tests/scenarios/xhs-rent/README.md) |
-| [docs/](docs/) | [架构与实施计划](docs/通用个人助手实施计划.md)、[15 个参考项目](docs/通用个人助手源码取舍.md)、[实测范围](docs/首版验收记录.md)、[租房核验与跟踪示例](docs/renting/README.md) |
 
 ### 使用和扩展
 
