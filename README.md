@@ -5,7 +5,6 @@
 | 技能 | 任务 | 材料或平台 |
 |---|---|---|
 | [search](skills/search/SKILL.md) | 根据需要的证据选择一个来源，有缺口再补查 | 宿主网页、[AnySearch](sources/anysearch/hosts.md)、[Exa](sources/exa/hosts.md)、[Wikidata](sources/wikidata/hosts.md) 和既有平台 |
-| [macro-analysis](skills/macro-analysis/SKILL.md) | 增量更新中国宏观指标，分析年龄结构、出生与老龄化情景，测算美元和港元的人民币回报，复核历史预测 | 外汇局、央行、财政部、统计局、海关数据和联合国人口参数 |
 | [music-recommend](skills/music-recommend/SKILL.md) | 对照收藏和听歌报告，筛选歌曲、按场景推荐，排除已知收藏与重复版本 | [QQ 音乐官方接口与用户材料](sources/qqmusic/hosts.md)，仅按需读取，不写入账号 |
 | [shopping](skills/shopping/SKILL.md) | 核对同款规格、材质和评价，按实际采购量比较含运费的总价，按需记住价格和取舍 | 默认查[淘宝／天猫](sources/taobao/hosts.md)和[拼多多](sources/pinduoduo/hosts.md)。批发加查 [1688](sources/1688/hosts.md)，二手加查[闲鱼](sources/xianyu/hosts.md) |
 | [xhs-rent](skills/xhs-rent/SKILL.md) | 从[片区找小区](skills/xhs-rent/references/communities.md)，再找业主本人出租的线索，跟踪费用，准备[看房和交接](skills/xhs-rent/references/visit.md) | 住建名录和贝壳公开介绍辅助核名。[小红书](sources/xiaohongshu/hosts.md)找帖，明确接受引荐才开启 `--include-referrals` |
@@ -90,19 +89,9 @@ python3 -B agent.py skill search run --local --intent entity --query 上海 --ha
 
 三条新路径可由宿主连接官方远程 MCP，也可由本机 Python 标准库直连。两种入口共用服务和匿名限额，同一查询只执行一次。连接地址及客户端标识见各来源指南。无需密钥，遇限流就停止该来源。脚本只执行选中的一次匿名检索，其他来源交回宿主执行。结果中的摘要只作线索。
 
-### 宏观经济与换汇
+### 经济与金融研究
 
-在仓库根目录执行 `python3 -B agent.py skill macro-analysis run`。首次回填官方数据，后续只查到期和缺漏部分。打开本地 `data/macro/latest.md` 阅读报告。数据库、报告及历史版本均已排除在 Git 之外。
-
-```sh
-python3 -B agent.py skill macro-analysis status
-python3 -B agent.py skill macro-analysis run --module population
-python3 -B agent.py skill macro-analysis update --module forex
-python3 -B agent.py skill macro-analysis analysis --offline
-python3 -B agent.py skill macro-analysis fx --currency HKD --entry 0.87 --exit 0.85 --foreign-return 3
-```
-
-更多命令、来源和假设见[宏观分析技能](skills/macro-analysis/SKILL.md)。
+经济公报、人口专题、换汇测算和预测复盘已迁至 FinQc 的 `china-macro` 技能。全球市场位置和长期资产配置也在 FinQc 中研究。PersonalAgent 继续提供通用检索和既有笔记回顾。
 
 ### 本地密钥与公开仓库
 
@@ -133,7 +122,7 @@ python3 -B agent.py skill music-recommend recommend --via qqmusic-api --period m
 
 ### 个人生活知识库
 
-[P-LifeLibrary 的查询规则](AGENTS.md#个人生活知识库)适用于研究回顾、理财、经济、宏观趋势、选购和个人决策。知识库在仓库外独立维护，保存长期笔记。指定任务的跟踪进度仍从[个人记录](#个人记录)读取，现价和库存另向平台核实。
+[P-LifeLibrary 的查询规则](AGENTS.md#个人生活知识库)适用于已有笔记回顾、选购和日常生活决策。知识库在仓库外独立维护，保存长期笔记。指定任务的跟踪进度仍从[个人记录](#个人记录)读取，现价和库存另向平台核实。
 
 `python3 -B agent.py list` 在 `knowledge_bases.life-library` 下列出配置，不访问个人文件。默认入口是仓库根目录下的软链接 `./P-LifeLibrary`。助手需要有原库的读取权限。设置环境变量 `PERSONAL_AGENT_LIFE_LIBRARY` 可优先使用指定的绝对路径。
 

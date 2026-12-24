@@ -109,12 +109,6 @@
       "knowledge_bases": ["life-library"],
       "sources": ["anysearch", "exa", "wikidata", "xiaohongshu", "zhihu", "reddit", "x", "bilibili", "youtube", "taobao", "pinduoduo", "xianyu", "1688", "qqmusic"]
     },
-    "macro-analysis": {
-      "description": "增量更新中国宏观数据，分析年龄结构、出生率与老龄化，测算美元、港元人民币回报及货币、财政、债务、税收、物价与收入情景",
-      "entry": "scripts/macro.py",
-      "guide": "SKILL.md",
-      "sources": []
-    },
     "music-recommend": {
       "description": "从歌单和听歌报告分析音乐偏好，按场景筛选、去重和推荐曲目",
       "entry": "scripts/music.py",
