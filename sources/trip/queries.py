@@ -86,9 +86,10 @@ def _value(action, name, value, rule):
             raise ValueError(f"{name} 须为 YYYY-MM-DD")
         date.fromisoformat(value)
     elif name in ("pickup_time", "dropoff_time"):
+        # strptime, not fromisoformat: Python 3.14+ accepts "24:00" as next-day midnight.
         if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}", value):
             raise ValueError(f"{name} 须为 YYYY-MM-DD HH:mm")
-        datetime.fromisoformat(value)
+        datetime.strptime(value, "%Y-%m-%d %H:%M")
     elif name in ("market", "country", "currency") or action == "flights":
         length = 2 if name in ("market", "country") else 3
         if not re.fullmatch("[a-zA-Z]{%d}" % length, value):
