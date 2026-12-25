@@ -4,7 +4,7 @@
 
 | 技能 | 任务 | 材料或平台 |
 |---|---|---|
-| [search](skills/search/SKILL.md) | 根据需要的证据选择一个来源，有缺口再补查 | 宿主网页、[AnySearch](sources/anysearch/hosts.md)、[Exa](sources/exa/hosts.md)、[Wikidata](sources/wikidata/hosts.md) 和既有平台 |
+| [search](skills/search/SKILL.md) | 根据需要的证据选择一个来源，有缺口再补查 | 宿主网页、[Wikidata](sources/wikidata/hosts.md) 和既有平台 |
 | [music-recommend](skills/music-recommend/SKILL.md) | 对照收藏和听歌报告，筛选歌曲、按场景推荐，排除已知收藏与重复版本 | [QQ 音乐官方接口与用户材料](sources/qqmusic/hosts.md)，仅按需读取，不写入账号 |
 | [shopping](skills/shopping/SKILL.md) | 核对同款规格、材质和评价，按实际采购量比较含运费的总价，按需记住价格和取舍 | 默认查[淘宝／天猫](sources/taobao/hosts.md)和[拼多多](sources/pinduoduo/hosts.md)。批发加查 [1688](sources/1688/hosts.md)，二手加查[闲鱼](sources/xianyu/hosts.md) |
 | [xhs-rent](skills/xhs-rent/SKILL.md) | 从[片区找小区](skills/xhs-rent/references/communities.md)，再找业主本人出租的线索，跟踪费用，准备[看房和交接](skills/xhs-rent/references/visit.md) | 住建名录和贝壳公开介绍辅助核名。[小红书](sources/xiaohongshu/hosts.md)找帖，明确接受引荐才开启 `--include-referrals` |

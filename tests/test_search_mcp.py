@@ -33,7 +33,7 @@ class SearchMCPTest(unittest.TestCase):
         self.addCleanup(h.stop)
         self.conn = self.https.return_value
         self.reader = mcp.Reader("https://search.example.org/mcp/", {"search"},
-                                 headers={"X-Anysearch-Client": "mcp/1.0.0"})
+                                 headers={"User-Agent": "mcp/1.0.0"})
 
     def search(self):
         return self.reader.fetch_call("search", {"query": "test"})
@@ -58,7 +58,7 @@ class SearchMCPTest(unittest.TestCase):
             self.assertEqual(call.args, ("POST", "/mcp/"))
             h = call.kwargs["headers"]
             self.assertEqual(h["MCP-Protocol-Version"], "2025-06-18")
-            self.assertEqual(h["X-Anysearch-Client"], "mcp/1.0.0")
+            self.assertEqual(h["User-Agent"], "mcp/1.0.0")
             self.assertEqual(h.get("Mcp-Session-Id"), "s1" if i in (1, 2) else None)
         self.assertEqual(json.loads(calls[2].kwargs["body"])["params"],
                          {"name": "search", "arguments": {"query": "test"}})

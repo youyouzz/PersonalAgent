@@ -14,7 +14,7 @@ import sys
 from core import coverage
 
 SOURCES = ("taobao", "pinduoduo", "xianyu", "zhihu", "1688", "reddit", "x", "bilibili", "youtube", "qqmusic",
-           "trip", "anysearch", "exa", "wikidata")
+           "trip", "wikidata")
 EXECUTABLES = ("opencli", "zhihu-cli")
 EXPLICIT_EMPTY_VIAS = {"manual", "host.browser", "host.websearch"}
 EXPLICIT_EMPTY_ACTIONS = {"search", "reviews", "cart"}

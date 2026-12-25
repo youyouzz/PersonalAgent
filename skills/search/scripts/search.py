@@ -11,19 +11,15 @@ if __name__ == "__main__":
 from core import platforms, web_search
 from core.catalog import load
 from core.receipts import checked_results
-from sources.anysearch.adapter import DOMAINS
 
 WEB = "host.websearch"
-READERS = ("anysearch", "exa", "wikidata")
 SITES = {"wechat": "mp.weixin.qq.com", "weibo": "weibo.com"}
 # An ordered preference is not a queue. Never send several providers the same question at once.
 PREFERENCES = {
-    "web": (WEB, "exa", "anysearch"),
-    "research": ("exa", WEB, "anysearch"),
+    **{intent: (WEB,) for intent in ("web", "research", "academic", "film", *SITES)},
     "entity": ("wikidata", WEB),
     "domestic": ("xiaohongshu", "zhihu"),
     "overseas": ("reddit", "x"),
-    **{d: ("anysearch", WEB) for d in DOMAINS if d != "general"},
     "personal": (), "offline": (),
 }
 GAPS = ("empty", "missing", "failed", "blocked")
@@ -73,14 +69,11 @@ def plan(query=None, *, intent="web", have=(), only=None, limit=5, tried=(), gap
             return dict(out, stop="no_gap")
         if only or len(tried) > 1:
             return dict(out, stop="source_fixed" if only else "budget_exhausted")
-    public = web_search.search_input("search", {"query": query, "limit": limit})
+    params = web_search.search_input("search", {"query": query, "limit": limit})
     paths = [v for v in platforms.capabilities(have) if v != "manual"]
     for source in policy:
         if source in tried:
             continue
-        params = dict(public)
-        if source == "anysearch" and intent in DOMAINS:
-            params["domain"] = intent
         step = _first(source, intent, params, paths, local)
         if step:
             return dict(out, source=source, params=params, steps=[step], gap=gap,
@@ -90,10 +83,10 @@ def plan(query=None, *, intent="web", have=(), only=None, limit=5, tried=(), gap
 
 
 def run(**options):
-    """Execute only our anonymous MCP reads. All other work stays with the selected host or skill."""
+    """Execute only Wikidata reads. All other work stays with the selected host or skill."""
     decision = plan(**options)
     source = decision["source"]
-    if source not in READERS:
+    if source != "wikidata":
         return decision
     via = decision["steps"][0]["via"]
     receipt = platforms.execute(source, "search", decision["params"], via)
@@ -107,10 +100,10 @@ def merge(results):
         raise ValueError("请提供搜索回执数组")
     links = {}
     attempts = []
-    adapters = {s: (platforms.validate_result, platforms.BLOCK) for s in READERS}
+    adapters = {"wikidata": (platforms.validate_result, platforms.BLOCK)}
     for raw in results:
-        if not isinstance(raw, dict) or raw.get("source") not in (*READERS, WEB):
-            raise ValueError("仅合并新搜索来源和宿主网页的搜索结果")
+        if not isinstance(raw, dict) or raw.get("source") not in (*adapters, WEB):
+            raise ValueError("仅合并 Wikidata 和宿主网页的搜索结果")
         if raw["source"] == WEB:
             if (raw.keys() != {"source", "urls"} or not isinstance(raw["urls"], list)
                     or not raw["urls"]):
@@ -145,7 +138,7 @@ def main():
     cli = argparse.ArgumentParser(description="选择一条搜索路径，有明确缺口时再补搜", allow_abbrev=False)
     commands = cli.add_subparsers(dest="command", required=True)
     for cmd in ("plan", "run"):
-        sub = commands.add_parser(cmd, allow_abbrev=False, help="只选路径" if cmd == "plan" else "仅直连选中的匿名 MCP")
+        sub = commands.add_parser(cmd, allow_abbrev=False, help="只选路径" if cmd == "plan" else "仅在选中 Wikidata 时直连")
         sub.add_argument("--intent", choices=tuple(PREFERENCES), action=_Once, default=argparse.SUPPRESS)
         sub.add_argument("--only", action=_Once, default=argparse.SUPPRESS,
                          help="用户限定的单一来源，填平台名或 host.websearch")

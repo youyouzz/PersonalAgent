@@ -10,18 +10,6 @@
     }
   },
   "sources": {
-    "anysearch": {
-      "description": "AnySearch 匿名垂直搜索和公开网页线索，按领域核对结果是否符合范围",
-      "entry": "adapter.py",
-      "guide": "hosts.md",
-      "actions": ["search"]
-    },
-    "exa": {
-      "description": "Exa 匿名检索相关研究、相似观点及深度文章，返回原始链接和摘要",
-      "entry": "adapter.py",
-      "guide": "hosts.md",
-      "actions": ["search"]
-    },
     "wikidata": {
       "description": "Wikidata 匿名检索实体、消歧并查询结构化属性与关系",
       "entry": "adapter.py",
@@ -107,7 +95,7 @@
       "entry": "scripts/search.py",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
-      "sources": ["anysearch", "exa", "wikidata", "xiaohongshu", "zhihu", "reddit", "x", "bilibili", "youtube", "taobao", "pinduoduo", "xianyu", "1688", "qqmusic"]
+      "sources": ["wikidata", "xiaohongshu", "zhihu", "reddit", "x", "bilibili", "youtube", "taobao", "pinduoduo", "xianyu", "1688", "qqmusic"]
     },
     "music-recommend": {
       "description": "从歌单和听歌报告分析音乐偏好，按场景筛选、去重和推荐曲目",
@@ -153,7 +141,7 @@
       "entry": "SKILL.md",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
-      "sources": ["zhihu", "xiaohongshu", "taobao", "pinduoduo", "xianyu", "1688", "reddit", "x", "bilibili", "youtube", "anysearch", "exa", "wikidata"]
+      "sources": ["zhihu", "xiaohongshu", "taobao", "pinduoduo", "xianyu", "1688", "reddit", "x", "bilibili", "youtube", "wikidata"]
     },
     "wrap-up": {
       "description": "为下次对话提炼决定、理由和待办，区分临时交接、任务进度、项目决定和长期经验",

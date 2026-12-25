@@ -95,7 +95,7 @@ class Reader:
         self.protocol, self.max_bytes = protocol, max_bytes
         self.headers = dict(headers or {})
         for key, value in self.headers.items():
-            if (key.lower() not in ("x-anysearch-client", "user-agent")
+            if (key.lower() != "user-agent"
                     or not re.fullmatch(r"[ -~]{1,256}", value)):
                 raise ValueError("只接受匿名客户端标识")
 
