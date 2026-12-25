@@ -60,12 +60,12 @@ class TargetAndRouteTest(unittest.TestCase):
             self.assertFalse(hasattr(module, "item_id"))  # Content receipts are checked by resolve().
         search = bl.routes("search", {"query": "机械键盘 轴体"})
         self.assertEqual([r["via"] for r in search], ["host.websearch", "opencli"])
-        self.assertEqual(search[0]["query"], "site:bilibili.com 机械键盘 轴体")
+        self.assertEqual((search[0]["query"], search[0]["domains"]), ("机械键盘 轴体", ["bilibili.com/video"]))
         self.assertEqual(search[1]["argv"], ["opencli", "bilibili", "search", "机械键盘 轴体", "--type", "video",
                                              "--limit", "10", "-f", "json"])
         found = yt.routes("search", {"query": "mechanical keyboard", "limit": 5})
-        self.assertEqual([(r["via"], r["query"]) for r in found],
-                         [("host.websearch", "site:youtube.com mechanical keyboard")])
+        self.assertEqual([(r["via"], r["query"], r["domains"]) for r in found],
+                         [("host.websearch", "mechanical keyboard", ["youtube.com"])])
         self.assertIn("前 5 条", found[0]["instruction"])
 
     def test_read_routes_never_lead_to_the_play_page(self):

@@ -7,13 +7,25 @@ from core import content
 from core.coverage import DEFAULT_LIMIT
 
 MAX_LIMIT = 10
+VIA = "host.websearch"
+DOMAIN_RULE = ("把 domains 传给搜索工具的域名参数，不要写成检索词里的 site:，没有域名参数时才这样写。域外结果一律丢弃。"
+               '工具拒绝搜索该域名时交 {"error": "TOOL_UNAVAILABLE"}，不去掉限制重搜。')
 _SECRET = re.compile(r"(?i)(?:api[ _-]?key|token|password|secret|authorization|密钥|密码|令牌)"
                      r"""['"]?\s*[:：=＝]|bearer\s+\S+|(?<![a-z0-9])(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]{12,}""")
 # Keep article identifiers only. Opaque redirect targets, signatures and arbitrary query
 # values should never travel back into the assistant's context as if they were sources.
 _IDS = {"id", "v", "p", "page", "article", "articleid", "aid", "doc", "docid", "item", "issue",
         "pmid", "doi", "title", "curid", "lang", "mid", "idx", "sn", "__biz"}
+# /s/ is the web preview of the same Telegram post. Channel pages differ only by their cursor.
+_TELEGRAM_POST = re.compile(r"/s(/[A-Za-z0-9_]{4,32}/[1-9][0-9]*)/?")
+_TELEGRAM_CURSOR = {"before", "after"}
 _HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}")
+
+
+def site_step(query, *domains, **extra):
+    """A host web search limited to some sites. Hosts can silently ignore a site: operator
+    written inside the query, so the limit travels as its own field."""
+    return {"via": VIA, "query": query, "domains": list(domains), **extra}
 
 
 def contains_secret(value):
@@ -34,8 +46,15 @@ def canonical_url(url):
             or not decoded.isprintable() or "@" in decoded or "\\" in decoded or contains_secret(decoded)
             or (host in {"google.com", "www.google.com"} and path in {"/url", "/goto"})):
         raise ValueError("需要公开原文链接，不能带账号、凭据或跳转地址")
+    keep = _IDS
+    if host == "t.me":
+        post = _TELEGRAM_POST.fullmatch(path)
+        if post:
+            path = post[1]
+        elif path.startswith("/s/"):
+            keep = _IDS | _TELEGRAM_CURSOR
     ids = [(k, v) for k, v in parse_qsl(parts.query, max_num_fields=80)
-           if k.lower() in _IDS and re.fullmatch(r"[\w./~+=:-]{1,180}", v) and not contains_secret(v)]
+           if k.lower() in keep and re.fullmatch(r"[\w./~+=:-]{1,180}", v) and not contains_secret(v)]
     return urlunsplit((parts.scheme, host, path, urlencode(sorted(ids)), ""))
 
 

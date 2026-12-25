@@ -9,7 +9,7 @@
 | `search` | `query` 2–100 字，`limit` 1–20，默认 10 | `host.websearch` → `opencli`（`bilibili search`） | `summary` |
 | `read` | `target` | `opencli-text`（只读文本）→ `opencli`（需宿主拦截媒体）→ `manual` | `body` |
 
-- **`host.websearch`**：宿主自带的网页搜索，查询词为 `site:bilibili.com 关键词`。只看结果列表里的标题、链接、摘要和日期，不打开结果页。
+- **`host.websearch`**：宿主自带的网页搜索，用域名参数限定 `bilibili.com/video`，避免混入专栏文章。只看结果列表里的标题、链接、摘要和日期，不打开结果页。
 - **`opencli`**：本机 OpenCLI 借用已连接浏览器里的 B站会话调用接口。执行前，OpenCLI 会让这个浏览器打开 B站首页（不是播放页）。首页会加载图片、脚本和推荐内容，所以会产生流量，也不能排除首页自带的动态素材。`bilibili search` 只请求搜索接口。`bilibili subtitle` 只请求视频信息、播放器字幕列表和字幕 JSON，不请求播放地址或音视频流。
 - **`opencli-text`** 仅供已获准使用当前浏览器会话的字幕任务。它复用 OpenCLI 的浏览器连接和签名模块，在临时标签页打开对应 BV 号的官方 JSON，核对分 P，设置禁止加载媒体的策略，再请求登录状态、字幕列表和首条字幕文本。它不打开首页或播放页，不导出 Cookie，字幕临时地址留在标签页内。完成或出错后关闭临时页。
 - **`manual`**：用户提供或已有的字幕，包括 SRT、WebVTT、逐条字幕和带时间的文字稿。

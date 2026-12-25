@@ -11,7 +11,7 @@
 
 - **`opencli`**：通过用户已授权的浏览器会话读取 Reddit 的公开 JSON。`read` 读 `limit` 条顶层评论，每条最多带 2 条回复（`--depth 2 --replies 2`）。
 - 本机版本的 `reddit read` 没有返回原帖编号或评论永久链接。回执中的原帖链接取自请求目标。只接收能与这一次命令对应的输出，核对搜索标题和已读内容。无法对应时标为未核实，不把来源不明的输出配到目标帖。
-- **`host.websearch`**：用宿主网页搜索查 `site:reddit.com 关键词`，只看结果列表。搜索摘要只是线索。
+- **`host.websearch`**：用宿主网页搜索查关键词，用域名参数限定 `reddit.com`，只看结果列表。搜索摘要只是线索。2026-12-25 实测 Claude Code 的 WebSearch 拒绝搜索 `reddit.com`，此时交 `{"error": "TOOL_UNAVAILABLE"}`，改用已获准的 `opencli` 或 `host.browser`，不去掉限制重搜，也不换镜像站。
 - **`host.browser`**：宿主浏览器只读公开页面。用户贴来的结果或帖子内容走 `manual`，格式和浏览器材料相同。
 - `target` 可以是帖子链接、评论链接、`redd.it` 短链、`/gallery/` 链接或 `t3_` 编号。评论链接会按所属帖子读取。OpenCLI 读的是排在前面的评论，不一定包含这条评论。需要核对某条评论时，用浏览器打开评论链接，再按材料格式交回。
 - 规范链接为 `https://www.reddit.com/r/<社区>/comments/<编号>/`。发在个人主页的帖子会去掉用户名，规范链接写成 `https://www.reddit.com/comments/<编号>/`。utm、share、context 等参数和锚点全部丢弃。

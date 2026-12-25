@@ -75,7 +75,7 @@ def routes(action, params):
     """Read-only calls in priority order. The host drops paths it is not authorized to use."""
     p = video.check(action, params, resolve)
     if action == "search":
-        return [video.search_route("bilibili.com", "B站", p),
+        return [video.search_route("bilibili.com/video", "B站", p),
                 {"via": "opencli", "instruction": _PREFLIGHT,
                  "argv": ["opencli", "bilibili", "search", p["query"], "--type", "video",
                           "--limit", str(p["limit"]), "-f", "json"]}]

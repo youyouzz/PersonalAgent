@@ -314,6 +314,24 @@ class SourceBoundaryTest(CliTestCase):
                 self.assertEqual((blocked["status"], blocked["error"]["code"]), ("blocked", "RATE_LIMITED"))
                 self.assertNotIn("test message", str(blocked))
 
+    def test_site_limits_are_a_separate_field_and_refusal_is_not_empty(self):
+        checked = set()
+        for source in platforms.SOURCES:
+            module = platforms.adapter(source)
+            if "search" not in module.ACTIONS:
+                continue
+            for step in module.routes("search", dict(module.DESCRIBE["example"]["search"])):
+                if step["via"] != "host.websearch":
+                    continue
+                checked.add(source)
+                self.assertTrue(step["domains"])
+                self.assertNotIn("site:", step["query"])
+                self.assertIn("domains", step["instruction"])
+                refused = platforms.normalize(source, "search", SEARCH, "host.websearch", {"error": "TOOL_UNAVAILABLE"})
+                self.assertEqual((refused["status"], refused["error"]["code"]), ("failed", "TOOL_UNAVAILABLE"))
+                platforms.validate_result(refused)
+        self.assertEqual(checked, {"reddit", "x", "bilibili", "youtube"})
+
     def test_external_tool_failure_is_structured(self):
         with patch.object(platforms.subprocess, "run", side_effect=subprocess.TimeoutExpired([], 1)):
             result = platforms.execute("taobao", "detail", PARAMS, "opencli")

@@ -10,7 +10,7 @@
 | `read` | `target`，`limit` 1–30，默认 10，即最多保留几条回复摘录 | `opencli`（`twitter thread`）→ `host.browser` | `body` |
 
 - **`opencli`**：使用用户已登录的 X 会话。没有登录时，OpenCLI 报 `AUTH_REQUIRED`。`read` 固定传 `--limit 100`：上游无论如何都会抓最多 5 页，这个参数只决定截取多少行，回复摘录由本仓库按 `limit` 挑选。
-- **`host.websearch`**：用宿主网页搜索查 `site:x.com 关键词`，只看结果列表。X 的帖子被搜索引擎收录得少，搜索摘要只是线索。
+- **`host.websearch`**：用宿主网页搜索查关键词，用域名参数限定 `x.com` 和 `twitter.com`，只看结果列表，个人主页不算帖子。X 的帖子被搜索引擎收录得少，搜索摘要只是线索。
 - **`host.browser`**：宿主浏览器只读公开页面。X 对未登录访客常只显示单条帖子，不显示回复。用户贴来的内容走 `manual`，格式和浏览器材料相同。
 - `target` 接受 `x.com` 或 `twitter.com` 上的 `/<账号>/status/<编号>` 链接，可带 `/photo/1`、`/video/1` 后缀，也接受 `/i/status/<编号>`。规范链接统一为 `https://x.com/i/status/<编号>`，去掉账号名、`?s=20&t=…` 等参数和锚点。
 - `t.co` 短链要先在浏览器打开，再用跳转后的链接。长文（`/i/article/…`）暂不支持，请改用发布它的帖子链接。个人主页、搜索、列表、社群、http 链接、其他域名，以及带账号或端口的链接都会直接报错。

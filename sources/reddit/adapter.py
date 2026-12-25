@@ -9,7 +9,7 @@ package (clis/reddit/search.js, web-search.js, read.js, api.js), read on 2026-12
 import re
 from urllib.parse import quote, urlsplit
 
-from core import social
+from core import social, web_search
 from core.social import ACTIONS, MAX_LIMIT, PARAMS
 
 VIAS = {"search": ("opencli", "host.websearch", "host.browser"),
@@ -44,7 +44,7 @@ _LEVEL = re.compile(r"L(\d{1,2})")
 _TRUNCATED = "... [truncated]"
 _RULES = ("只读公开内容：不登录、不投票、不评论或回复、不保存、不加入社区、不发私信，不打开用户主页。"
           "遇到登录墙、年龄或隐私限制、验证码、限流就停止并报告受阻。用户名、头像、flair、分数和主页链接都不交回。")
-SEARCH_WEB = ("用宿主网页搜索执行 query，最多看前 {limit} 条结果。只记 reddit.com 帖子或评论链接（/r/…/comments/…）"
+SEARCH_WEB = ("用宿主网页搜索执行 query。" + web_search.DOMAIN_RULE + "最多看前 {limit} 条结果。只记 reddit.com 帖子或评论链接（/r/…/comments/…）"
               "和结果给出的标题、摘要、日期，社区首页、用户页和其他网站不记。搜索摘要只是线索，不算读过原帖。"
               '交回 {"items": [{"url", "title", "excerpt", "date"}], "truncated": 是否还有没看的结果}；'
               '没有命中交 {"empty": true}，回执记为这次网页搜索无匹配，不代表 Reddit 上没有讨论。')
@@ -144,8 +144,7 @@ def routes(action, params):
     if action == "search":
         q = p["query"]
         return [{"via": "opencli", "argv": ["opencli", "reddit", "search", q, "--limit", limit, "-f", "json"]},
-                {"via": "host.websearch", "query": "site:reddit.com " + q,
-                 "instruction": SEARCH_WEB.replace("{limit}", limit)},
+                web_search.site_step(q, "reddit.com", instruction=SEARCH_WEB.replace("{limit}", limit)),
                 {"via": "host.browser", "open": "https://www.reddit.com/search/?q=" + quote(q, safe=""),
                  "instruction": SEARCH_PAGE.replace("{limit}", limit)}]
     ref = p["target"]

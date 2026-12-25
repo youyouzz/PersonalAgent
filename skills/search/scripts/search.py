@@ -12,8 +12,8 @@ from core import platforms, web_search
 from core.catalog import load
 from core.receipts import checked_results
 
-WEB = "host.websearch"
-SITES = {"wechat": "mp.weixin.qq.com", "weibo": "weibo.com"}
+WEB = web_search.VIA
+SITES = {"wechat": "mp.weixin.qq.com", "weibo": "weibo.com", "telegram": "t.me"}
 # An ordered preference is not a queue. Never send several providers the same question at once.
 PREFERENCES = {
     **{intent: (WEB,) for intent in ("web", "research", "academic", "film", *SITES)},
@@ -30,12 +30,12 @@ def _first(source, intent, params, have, local):
         if WEB not in have:
             return None
         query = params["query"]
-        if intent in SITES:
-            query = f"site:{SITES[intent]} {query}"
-        elif intent == "academic":
+        if intent == "academic":
             query += " paper DOI"
         elif intent == "film":
             query += " 电影 电视剧"
+        if intent in SITES:
+            return web_search.site_step(query, SITES[intent], limit=params["limit"])
         return {"via": WEB, "query": query, "limit": params["limit"]}
     if source == "xiaohongshu":
         from sources.xiaohongshu import xhs_tools

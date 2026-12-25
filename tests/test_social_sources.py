@@ -215,7 +215,7 @@ class RedditTest(CheckedItems):
         self.assertEqual([s["via"] for s in search], ["opencli", "host.websearch", "host.browser"])
         self.assertEqual(search[0]["argv"], ["opencli", "reddit", "search", "kettle died", "--limit", "10",
                                              "-f", "json"])
-        self.assertEqual(search[1]["query"], "site:reddit.com kettle died")
+        self.assertEqual((search[1]["query"], search[1]["domains"]), ("kettle died", ["reddit.com"]))
         self.assertEqual(search[2]["open"], "https://www.reddit.com/search/?q=kettle%20died")
         read = rd.routes("read", {"target": POST + "kettle/kx9z1/?utm_source=share&context=3", "limit": 5})
         self.assertEqual(read[0]["argv"], ["opencli", "reddit", "read", "1abc2d", "--limit", "5", "--depth", "2",
@@ -396,7 +396,7 @@ class XTest(CheckedItems):
         self.assertEqual([s["via"] for s in search], ["opencli", "host.websearch", "host.browser"])
         self.assertEqual(search[0]["argv"], ["opencli", "twitter", "search", "kettle warranty", "--limit", "5",
                                              "-f", "json"])
-        self.assertEqual(search[1]["query"], "site:x.com kettle warranty")
+        self.assertEqual((search[1]["query"], search[1]["domains"]), ("kettle warranty", ["x.com", "twitter.com"]))
         self.assertEqual(search[2]["open"], "https://x.com/search?q=kettle%20warranty&src=typed_query")
         read = xa.routes("read", {"target": "https://twitter.com/fake_handle/status/" + TWEET_ID + "/photo/1?s=20"})
         self.assertEqual(read[0]["argv"], ["opencli", "twitter", "thread", TWEET_ID, "--limit", "100", "-f", "json"])

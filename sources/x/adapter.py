@@ -9,7 +9,7 @@ package (clis/twitter/search.js, thread.js, shared.js), read on 2026-12-19 and n
 import re
 from urllib.parse import quote, urlsplit
 
-from core import social
+from core import social, web_search
 from core.social import ACTIONS, MAX_LIMIT, PARAMS
 
 VIAS = {"search": ("opencli", "host.websearch", "host.browser"),
@@ -49,7 +49,7 @@ _BYLINE = re.compile(r"^[^\"“”\n]{1,60}?\s(?:on|在)\s(?:X|Twitter)\s*[:：]
 _TAIL = re.compile(r"\s*[/|]\s*(?:X|Twitter)\s*$")
 _RULES = ("只读公开内容：不登录、不点赞、不转发、不回复、不收藏、不关注、不发私信，不打开个人主页、关注列表或私密账号。"
           "遇到登录墙、受保护账号（带锁）、验证码或限流就停止并报告受阻。账号名、显示名、头像、简介和互动数都不交回。")
-SEARCH_WEB = ("用宿主网页搜索执行 query，最多看前 {limit} 条结果。只记 x.com 或 twitter.com 的帖子链接（/status/…）"
+SEARCH_WEB = ("用宿主网页搜索执行 query。" + web_search.DOMAIN_RULE + "最多看前 {limit} 条结果。只记 x.com 或 twitter.com 的帖子链接（/status/…）"
               "和结果里帖子正文的短句、日期，不记作者名和账号，个人主页和其他网站不记。搜索摘要只是线索，不算读过原帖。"
               '交回 {"items": [{"url", "excerpt", "date"}], "truncated": 是否还有没看的结果}；'
               '没有命中交 {"empty": true}，回执记为这次网页搜索无匹配，不代表 X 上没有讨论。')
@@ -142,8 +142,7 @@ def routes(action, params):
     if action == "search":
         q = p["query"]
         return [{"via": "opencli", "argv": ["opencli", "twitter", "search", q, "--limit", limit, "-f", "json"]},
-                {"via": "host.websearch", "query": "site:x.com " + q,
-                 "instruction": SEARCH_WEB.replace("{limit}", limit)},
+                web_search.site_step(q, "x.com", "twitter.com", instruction=SEARCH_WEB.replace("{limit}", limit)),
                 {"via": "host.browser", "open": "https://x.com/search?q=" + quote(q, safe="") + "&src=typed_query",
                  "instruction": SEARCH_PAGE.replace("{limit}", limit)}]
     ref = p["target"]

@@ -9,7 +9,7 @@
 | `search` | `query` 2–100 字，`limit` 1–20，默认 10 | `host.websearch` | `summary` |
 | `read` | `target` | `manual`、`opencli-panel`、`opencli-text` 或 `youtube-transcript-api` | `body` |
 
-- **`host.websearch`**：宿主自带的网页搜索，查询词为 `site:youtube.com 关键词`。只看结果列表里的标题、链接、摘要和日期，不打开 YouTube 页面。
+- **`host.websearch`**：宿主自带的网页搜索，用域名参数限定 `youtube.com`。只看结果列表里的标题、链接、摘要和日期，不打开 YouTube 页面。
 - **`manual`**：用户提供或已有的字幕，包括 SRT、WebVTT、逐条字幕，以及从文字稿面板复制的带时间文本。
 - **`opencli-panel`** 需获准只读当前标签已展开的官方文字稿。核对视频编号，不导航、不联网、不操作播放器。标签不符返回 `BAD_INPUT`，面板无可读文字返回 `NO_CONTENT`。
 - **`opencli-text`** 需获准借用当前 YouTube 会话。在临时标签打开目标的 oEmbed JSON，限制请求范围，将视频 HTML 作为文本解析，只取同一视频列出的官方字幕。完成后关闭临时页，不导出 Cookie 或字幕地址。

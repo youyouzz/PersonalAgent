@@ -25,7 +25,7 @@ class SearchSkillTest(CliTestCase):
     def test_choose_one_by_evidence_not_by_language(self):
         cases = {
             **{intent: ("host.websearch", None)
-               for intent in ("web", "research", "academic", "wechat", "weibo", "film")},
+               for intent in ("web", "research", "academic", "wechat", "weibo", "telegram", "film")},
             "entity": ("wikidata", "search_items"), "domestic": ("xiaohongshu", None),
             "overseas": ("reddit", None),
         }
@@ -40,13 +40,14 @@ class SearchSkillTest(CliTestCase):
 
     def test_web_intents_never_execute_mcp_or_switch_after_a_gap(self):
         with patch.object(platforms, "execute", side_effect=AssertionError):
-            for intent, query in (("web", Q), ("research", Q), ("academic", Q + " paper DOI"),
-                                  ("film", Q + " 电影 电视剧"), ("wechat", "site:mp.weixin.qq.com " + Q),
-                                  ("weibo", "site:weibo.com " + Q)):
+            for intent, query, scope in (
+                    ("web", Q, {}), ("research", Q, {}), ("academic", Q + " paper DOI", {}),
+                    ("film", Q + " 电影 电视剧", {}), ("wechat", Q, {"domains": ["mp.weixin.qq.com"]}),
+                    ("weibo", Q, {"domains": ["weibo.com"]}), ("telegram", Q, {"domains": ["t.me"]})):
                 with self.subTest(intent=intent):
                     out = search.run(query=Q, intent=intent, have=ALL)
                     self.assertFalse(out["executed"])
-                    self.assertEqual(out["steps"], [{"via": "host.websearch", "query": query, "limit": 5}])
+                    self.assertEqual(out["steps"], [{"via": "host.websearch", "query": query, "limit": 5, **scope}])
                     self.assertEqual(search.plan(Q, intent=intent, have=["wikidata-mcp"])["stop"], "NO_ROUTE")
                     retry = search.plan(Q, intent=intent, have=ALL, tried=["host.websearch"], gap="blocked")
                     self.assertEqual(retry["stop"], "NO_ROUTE")
@@ -105,7 +106,8 @@ class SearchSkillTest(CliTestCase):
                              "budget_exhausted")
             fetch.assert_called_once()
         for opts in ({"gap": "failed"}, {"tried": ["wikidata"], "gap": "failed"},
-                     {"only": "unknown"}, {"intent": "wechat", "only": "wikidata"}):
+                     {"only": "unknown"}, {"intent": "wechat", "only": "wikidata"},
+                     {"intent": "telegram", "only": "reddit"}):
             with self.assertRaises(ValueError):
                 search.plan(Q, have=ALL, **opts)
 

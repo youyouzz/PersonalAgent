@@ -12,7 +12,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 
-from core import content
+from core import content, web_search
 from core.coverage import DEFAULT_LIMIT
 
 ACTIONS = ("search", "read")
@@ -30,7 +30,7 @@ CHINA, UTC = timezone(timedelta(hours=8)), timezone.utc
 
 RULES = ("只读：不打开或播放视频页，不下载音视频、封面或弹幕，不做语音转写，不登录、点赞、投币、收藏、评论或关注。"
          "遇到登录、验证、限流或访问受限就停止并报告受阻。")
-_SEARCH_STEP = ("用宿主网页搜索执行 query，只看结果列表里的标题、链接、摘要和日期，不打开结果页或播放页。"
+_SEARCH_STEP = ("用宿主网页搜索执行 query。" + web_search.DOMAIN_RULE + "只看结果列表里的标题、链接、摘要和日期，不打开结果页或播放页。"
                 "按结果顺序交回前 {limit} 条{name}视频页链接："
                 '{"items": [{"url", "title", "excerpt", "date"}], "truncated": 是否还有没看的结果}。'
                 '没有命中交 {"empty": true}，只记为这次没搜到，不代表平台上没有这个视频。')
@@ -121,7 +121,7 @@ def one_param(query, name):
 def search_route(site, name, p):
     """The host web-search call. Only the result list is read; no result page is opened."""
     step = _SEARCH_STEP.replace("{limit}", str(p["limit"])).replace("{name}", name)
-    return {"via": "host.websearch", "query": f"site:{site} {p['query']}", "instruction": RULES + step}
+    return web_search.site_step(p["query"], site, instruction=RULES + step)
 
 
 def manual_route(ref):
