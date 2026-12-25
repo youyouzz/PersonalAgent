@@ -18,6 +18,7 @@ SITES = {"wechat": "mp.weixin.qq.com", "weibo": "weibo.com", "telegram": "t.me"}
 PREFERENCES = {
     **{intent: (WEB,) for intent in ("web", "research", "academic", "film", *SITES)},
     "telegram": ("telegram", WEB),
+    "netdisk": ("pansou", "telegram"),
     "entity": ("wikidata", WEB),
     "domestic": ("xiaohongshu", "zhihu"),
     "overseas": ("reddit", "x"),
@@ -83,11 +84,15 @@ def plan(query=None, *, intent="web", have=(), only=None, limit=5, tried=(), gap
     return dict(out, stop="NO_ROUTE")
 
 
+# Anonymous reads this machine can make itself. Everything else stays with the host or skill.
+DIRECT = ("wikidata", "pansou")
+
+
 def run(**options):
-    """Execute only Wikidata reads. All other work stays with the selected host or skill."""
+    """Execute only anonymous direct reads. All other work stays with the selected host or skill."""
     decision = plan(**options)
     source = decision["source"]
-    if source != "wikidata":
+    if source not in DIRECT:
         return decision
     via = decision["steps"][0]["via"]
     receipt = platforms.execute(source, "search", decision["params"], via)
@@ -139,7 +144,7 @@ def main():
     cli = argparse.ArgumentParser(description="选择一条搜索路径，有明确缺口时再补搜", allow_abbrev=False)
     commands = cli.add_subparsers(dest="command", required=True)
     for cmd in ("plan", "run"):
-        sub = commands.add_parser(cmd, allow_abbrev=False, help="只选路径" if cmd == "plan" else "仅在选中 Wikidata 时直连")
+        sub = commands.add_parser(cmd, allow_abbrev=False, help="只选路径" if cmd == "plan" else "仅在选中 Wikidata 或 PanSou 时直连")
         sub.add_argument("--intent", choices=tuple(PREFERENCES), action=_Once, default=argparse.SUPPRESS)
         sub.add_argument("--only", action=_Once, default=argparse.SUPPRESS,
                          help="用户限定的单一来源，填平台名或 host.websearch")

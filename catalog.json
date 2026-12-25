@@ -22,6 +22,12 @@
       "guide": "hosts.md",
       "actions": ["search", "read"]
     },
+    "pansou": {
+      "description": "通过 PanSou 搜公开 Telegram 频道和站点里的夸克、百度、阿里等网盘分享链接，按需检测链接是否有效",
+      "entry": "adapter.py",
+      "guide": "hosts.md",
+      "actions": ["search", "check"]
+    },
     "trip": {
       "description": "携程集团 Trip.com 国际站，只读查询酒店、机票、火车票和租车报价",
       "entry": "adapter.py",
@@ -95,7 +101,7 @@
       "entry": "scripts/search.py",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
-      "sources": ["wikidata", "telegram", "xiaohongshu", "zhihu", "reddit", "x", "bilibili", "youtube", "taobao", "pinduoduo", "xianyu", "1688"]
+      "sources": ["wikidata", "telegram", "pansou", "xiaohongshu", "zhihu", "reddit", "x", "bilibili", "youtube", "taobao", "pinduoduo", "xianyu", "1688"]
     },
     "shopping": {
       "description": "默认比较淘宝／天猫和拼多多，按需只读淘宝购物车、查 1688、闲鱼和海外反馈，跟踪价格及用户明确的取舍",

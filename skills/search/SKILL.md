@@ -1,6 +1,6 @@
 ---
 name: search
-description: 为公开检索选择来源，按证据缺口补查并合并重复链接。适合寻找官网、研究、论文、公众号文章、微博、Telegram 公开频道、影视资料、同名实体和机构关系。用户指定平台时遵守范围。需要判断争议用 investigate，回顾个人资料用 recall。
+description: 为公开检索选择来源，按证据缺口补查并合并重复链接。适合寻找官网、研究、论文、公众号文章、微博、Telegram 公开频道、网盘分享链接、影视资料、同名实体和机构关系。用户指定平台时遵守范围。需要判断争议用 investigate，回顾个人资料用 recall。
 ---
 
 # 搜索选源
@@ -22,6 +22,7 @@ description: 为公开检索选择来源，按证据缺口补查并合并重复�
 | 已知论文题名或要查论文索引、按片名查影视资料 | `academic`、`film` | 宿主网页搜索，保留论文或影视类型限制 |
 | 找公众号文章或微博公开帖子 | `wechat`、`weibo` | 宿主网页搜索，按步骤里的 `domains` 限定 `mp.weixin.qq.com` 或 `weibo.com`，逐条检查原文链接 |
 | 找 Telegram 公开频道、群组和帖子 | `telegram` | [Telegram 搜索群](../../sources/telegram/hosts.md)，由用户发关键词，本机收结果。没有配置或用户不方便发时，用宿主网页搜索限定 `t.me` |
+| 找夸克、百度、阿里等网盘的分享链接 | `netdisk` | [PanSou](../../sources/pansou/hosts.md)，`--have` 加 `pansou-api`，本机 `run` 直接搜。没命中再用 Telegram 搜索群 |
 | 同名消歧、别名、所属机构、母子公司、地理关系 | `entity` | [Wikidata](../../sources/wikidata/hosts.md)，只给实体名。确认 Q 编号后，按需用 `statements` 核对属性、时间和出处 |
 | 未指定平台的国内或海外使用经验 | `domestic`、`overseas` | 小红书或 Reddit，按需补知乎或 X |
 | 回顾个人笔记、只处理现有材料 | `personal`、`offline` | 只转交或停止，省略检索词 |
@@ -40,7 +41,7 @@ python3 -B agent.py skill search plan --local --intent personal
 ```
 
 - `plan` 不联网，最多给一个步骤。没有授权路径时返回 `NO_ROUTE`。选中平台后按该来源的 `route --local` 和指南核对步骤。宿主 MCP 先 `check-call`，按核对过的参数调用一次，再 `normalize`。宿主已做过同一查询就复用回执。
-- 本机可把 `plan` 换成 `run`，仅在选中 Wikidata 时直连其匿名 MCP。原生网页、既有平台和本地资料只交回计划，由宿主依指南完成。看 `executed` 和 `result.status`，实际调用可能受阻。默认保留 5 条，统一入口可指定 `--limit 1` 到 `--limit 10`。
+- 本机可把 `plan` 换成 `run`，仅在选中 Wikidata 或 PanSou 时直连其匿名接口。原生网页、既有平台和本地资料只交回计划，由宿主依指南完成。看 `executed` 和 `result.status`，实际调用可能受阻。网盘结果要按 PanSou 指南逐条 `check` 后再推荐。默认保留 5 条，统一入口可指定 `--limit 1` 到 `--limit 10`。
 - 步骤带 `domains` 时，把它传给宿主搜索的域名参数，如 WebSearch 的 `allowed_domains`，不要改写成检索词里的 `site:`，有的宿主会忽略它。宿主没有域名参数才在检索词前加 `site:域名`。两种做法都要核对结果域名，丢弃域外链接。域内一条都没有时，报告本次网页索引没搜到，不能说平台上没有。工具明确拒绝搜索该域名时按工具不可用报告，不去掉限制重搜，可改用该平台已获准的其他路径。
 - 有明确缺口才补查。保留相同意图，`--tried` 写已查来源名，多个重复传，`--gap` 用 `empty`（明确没命中）、`missing`（缺证据）、`failed`（失败）或 `blocked`（受阻）。不填缺口就停止。一次规划只换到一个独立来源，已查两处后停止自动扩展。固定来源、当前访问权限和用户范围始终优先。补查关键原文或核对实体属性属于核实证据，无须重复搜索。
 - 检查 `coverage` 和 `missing`。缺分页信息视为未知，达到条数上限不自动触发补搜。标题、摘要、索引与读过原文分开。以原始出处作答，简述实际覆盖和重要缺口。

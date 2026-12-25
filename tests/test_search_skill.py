@@ -7,6 +7,7 @@ from unittest.mock import patch
 from cli_case import CliTestCase, ROOT
 from core import content, mcp, platforms
 from skills.search.scripts import search
+from sources.pansou import client as pansou_client
 
 ALL = ["host.websearch,wikidata-mcp,host.browser"]
 Q = "urban tree cooling"
@@ -61,6 +62,20 @@ class SearchSkillTest(CliTestCase):
             second = search.plan(Q, intent="telegram", have=have, tried=["telegram"], gap="failed")
             self.assertEqual((second["source"], second["steps"][0]["domains"]), ("host.websearch", ["t.me"]))
             self.assertEqual(search.plan(Q, intent="telegram", only="telegram", have=ALL)["stop"], "NO_ROUTE")
+
+    def test_netdisk_runs_pansou_and_falls_back_to_the_search_group(self):
+        have = ["pansou-api", "telegram-bot", *ALL]
+        found = {"code": 0, "data": {"total": 5, "merged_by_type": {"quark": [
+            {"url": f"https://pan.quark.cn/s/abcd000{n}", "note": "城市绿地 规划"} for n in range(5)]}}}
+        with patch.object(pansou_client, "_call", return_value=(found, None)) as call:
+            out = search.run(query="城市绿地", intent="netdisk", have=have)
+        call.assert_called_once()
+        self.assertEqual((out["source"], out["executed"], out["result"]["status"]), ("pansou", True, "ok"))
+        self.assertEqual(len(out["result"]["items"]), 5)
+        with patch.object(platforms, "execute", side_effect=AssertionError):
+            second = search.run(query=Q, intent="netdisk", have=have, tried=["pansou"], gap="empty")
+            self.assertEqual((second["source"], second["executed"]), ("telegram", False))
+            self.assertEqual(search.plan(Q, intent="netdisk", have=ALL)["stop"], "NO_ROUTE")
 
     def test_no_implicit_grants_host_plan_never_runs_or_uses_a_paid_path(self):
         self.assertEqual(search.run(query=Q, have=[])["stop"], "NO_ROUTE")
