@@ -55,7 +55,7 @@ class SearchSkillTest(CliTestCase):
         self.assertEqual(search.run(query=Q, have=[])["stop"], "NO_ROUTE")
         with patch.object(platforms, "execute", side_effect=AssertionError):
             for source, via in (("reddit", "host.websearch"), ("bilibili", "host.websearch"),
-                                ("zhihu", "zhihu-cli"), ("qqmusic", "qqmusic-api")):
+                                ("zhihu", "zhihu-cli")):
                 result = search.run(query=Q, only=source, have=[via])
                 self.assertFalse(result["executed"])
                 self.assertEqual(result["steps"][0]["via"], via)

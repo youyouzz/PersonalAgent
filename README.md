@@ -5,7 +5,6 @@
 | 技能 | 任务 | 材料或平台 |
 |---|---|---|
 | [search](skills/search/SKILL.md) | 根据需要的证据选择一个来源，有缺口再补查 | 宿主网页、[Wikidata](sources/wikidata/hosts.md) 和既有平台 |
-| [music-recommend](skills/music-recommend/SKILL.md) | 对照收藏和听歌报告，筛选歌曲、按场景推荐，排除已知收藏与重复版本 | [QQ 音乐官方接口与用户材料](sources/qqmusic/hosts.md)，仅按需读取，不写入账号 |
 | [shopping](skills/shopping/SKILL.md) | 核对同款规格、材质和评价，按实际采购量比较含运费的总价，按需记住价格和取舍 | 默认查[淘宝／天猫](sources/taobao/hosts.md)和[拼多多](sources/pinduoduo/hosts.md)。批发加查 [1688](sources/1688/hosts.md)，二手加查[闲鱼](sources/xianyu/hosts.md) |
 | [xhs-rent](skills/xhs-rent/SKILL.md) | 从[片区找小区](skills/xhs-rent/references/communities.md)，再找业主本人出租的线索，跟踪费用，准备[看房和交接](skills/xhs-rent/references/visit.md) | 住建名录和贝壳公开介绍辅助核名。[小红书](sources/xiaohongshu/hosts.md)找帖，明确接受引荐才开启 `--include-referrals` |
 | [social-news](skills/social-news/SKILL.md) | 汇总国内外社媒新闻，合并同源转载，核对新进展和更正。默认看北京时间近 24 小时 | 小红书、知乎、Reddit、X、B 站、YouTube 等可用来源，结合公开网页和原始公告 |
@@ -33,7 +32,6 @@
 - “我想住高新园站附近，先列小区，选出通勤方便的，再去小红书找一手房东。”
 - “两个人去杭州，周日晚上要回来。核实末班车，算上去车站的时间和雨天备选。”
 - “总结这两条视频，讲清续航差异有多大、怎么测的、什么条件下结论会变。”
-- “根据我的 QQ 音乐月报、每日推荐和猜你喜欢挑 30 首，每位歌手最多两首。没有读到收藏就注明。”
 
 新闻简报、整理、核查和交接默认只在对话里交付。要写入个人知识库时，明确说把哪些内容存入 P-LifeLibrary。
 
@@ -51,10 +49,9 @@ python3 -B agent.py skill recall --help
 python3 -B agent.py source taobao describe --action reviews
 python3 -B agent.py source xiaohongshu route --local --action search --have host.browser --query "深圳 二手沙发"
 
-# 用虚构样例离线回放购物比价、租房筛选和音乐偏好
+# 用虚构样例离线回放购物比价和租房筛选
 python3 -B agent.py skill shopping compare < tests/fixtures/shopping.json
 python3 -B agent.py skill xhs-rent rank --today 2026-12-18 --budget 5600 < tests/fixtures/xhs-out-of-order.json
-python3 -B agent.py skill music-recommend profile < tests/fixtures/qqmusic/demo.json
 ```
 
 各技能的完整用法见对应的 `SKILL.md`。各平台的参数、登录要求、额度和失败处理见 `sources/<平台>/hosts.md`，`describe` 的输出也会说明各字段含义。实际读取前先确认宿主已获准访问该平台，离线回放不能证明线上页面或账号可用。
@@ -63,7 +60,7 @@ python3 -B agent.py skill music-recommend profile < tests/fixtures/qqmusic/demo.
 
 克隆后请使用自己的凭据。优先通过系统钥匙串或当前进程的环境变量提供密钥。不要把密钥粘贴到聊天、源码、示例、个人笔记或提交说明里。项目不会自动加载 `.env`。
 
-[`.gitignore`](.gitignore) 会忽略常见的本地凭据文件，但无法保护已经跟踪的文件。安装 [Gitleaks](https://github.com/gitleaks/gitleaks) 后，可在仓库根目录执行 `gitleaks git --staged --redact=100` 检查暂存内容。仓库的[扫描配置](.gitleaks.toml)保留默认规则，并补充了 QQ 音乐密钥格式。发现已公开的密钥时，先在签发平台撤销并更换。
+[`.gitignore`](.gitignore) 会忽略常见的本地凭据文件，但无法保护已经跟踪的文件。安装 [Gitleaks](https://github.com/gitleaks/gitleaks) 后，可在仓库根目录执行 `gitleaks git --staged --redact=100` 检查暂存内容。发现已公开的密钥时，先在签发平台撤销并更换。
 
 ### 个人生活知识库
 
@@ -96,7 +93,7 @@ fi
 | `user_limit` | 已达到本次请求的条数上限，是否还有更多未知 |
 | `tool_limit` | 工具限制了范围，如淘宝评价第一页或拼多多搜索首屏 |
 | `host_cutoff` | 宿主明确报告了截断 |
-| `end_of_list` | 有明确的末页信号。知乎 CLI 回答仍然是摘要，QQ 音乐歌单还要核对页序和总数 |
+| `end_of_list` | 有明确的末页信号。知乎 CLI 回答仍然是摘要 |
 | `unknown` | 没有足够信息解释停止原因 |
 | `empty`、`blocked`、`failed`、`not_attempted` | 分别表示确认空结果、受阻、失败、未执行。后三者都不能解释成零匹配 |
 
