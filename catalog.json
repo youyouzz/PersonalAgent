@@ -16,6 +16,12 @@
       "guide": "hosts.md",
       "actions": ["search", "statements"]
     },
+    "telegram": {
+      "description": "收取自己搜索群里快搜和 SOSO 对关键词的回复，去广告去重，匿名读公开帖子",
+      "entry": "adapter.py",
+      "guide": "hosts.md",
+      "actions": ["search", "read"]
+    },
     "trip": {
       "description": "携程集团 Trip.com 国际站，只读查询酒店、机票、火车票和租车报价",
       "entry": "adapter.py",
@@ -89,7 +95,7 @@
       "entry": "scripts/search.py",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
-      "sources": ["wikidata", "xiaohongshu", "zhihu", "reddit", "x", "bilibili", "youtube", "taobao", "pinduoduo", "xianyu", "1688"]
+      "sources": ["wikidata", "telegram", "xiaohongshu", "zhihu", "reddit", "x", "bilibili", "youtube", "taobao", "pinduoduo", "xianyu", "1688"]
     },
     "shopping": {
       "description": "默认比较淘宝／天猫和拼多多，按需只读淘宝购物车、查 1688、闲鱼和海外反馈，跟踪价格及用户明确的取舍",

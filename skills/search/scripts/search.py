@@ -17,6 +17,7 @@ SITES = {"wechat": "mp.weixin.qq.com", "weibo": "weibo.com", "telegram": "t.me"}
 # An ordered preference is not a queue. Never send several providers the same question at once.
 PREFERENCES = {
     **{intent: (WEB,) for intent in ("web", "research", "academic", "film", *SITES)},
+    "telegram": ("telegram", WEB),
     "entity": ("wikidata", WEB),
     "domestic": ("xiaohongshu", "zhihu"),
     "overseas": ("reddit", "x"),

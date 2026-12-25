@@ -52,6 +52,16 @@ class SearchSkillTest(CliTestCase):
                     retry = search.plan(Q, intent=intent, have=ALL, tried=["host.websearch"], gap="blocked")
                     self.assertEqual(retry["stop"], "NO_ROUTE")
 
+    def test_telegram_prefers_the_users_search_group_and_never_runs_it(self):
+        have = ["telegram-bot", *ALL]
+        with patch.object(platforms, "execute", side_effect=AssertionError):
+            out = search.run(query=Q, intent="telegram", have=have)
+            self.assertEqual((out["source"], out["reason"], out["executed"]), ("telegram", "primary", False))
+            self.assertIn(Q, out["steps"][0]["ask_user"])
+            second = search.plan(Q, intent="telegram", have=have, tried=["telegram"], gap="failed")
+            self.assertEqual((second["source"], second["steps"][0]["domains"]), ("host.websearch", ["t.me"]))
+            self.assertEqual(search.plan(Q, intent="telegram", only="telegram", have=ALL)["stop"], "NO_ROUTE")
+
     def test_no_implicit_grants_host_plan_never_runs_or_uses_a_paid_path(self):
         self.assertEqual(search.run(query=Q, have=[])["stop"], "NO_ROUTE")
         with patch.object(platforms, "execute", side_effect=AssertionError):
