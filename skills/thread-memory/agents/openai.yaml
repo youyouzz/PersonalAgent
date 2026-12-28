@@ -1,3 +1,3 @@
 interface:
-  display_name: "T3 跨线程记忆"
-  short_description: "按需回读本项目的历史对话，按授权增量整理脱敏摘要和任务进度"
+  display_name: "T3 跨线程检索"
+  short_description: "按需搜索本项目的历史对话，回读原文核对决定、理由和待办"

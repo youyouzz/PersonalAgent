@@ -9,7 +9,7 @@
 | [xhs-rent](skills/xhs-rent/SKILL.md) | 从[片区找小区](skills/xhs-rent/references/communities.md)，再找业主本人出租的线索，跟踪费用，准备[看房和交接](skills/xhs-rent/references/visit.md) | 住建名录和贝壳公开介绍辅助核名。[小红书](sources/xiaohongshu/hosts.md)找帖，明确接受引荐才开启 `--include-referrals` |
 | [social-news](skills/social-news/SKILL.md) | 汇总国内外社媒新闻，合并同源转载，核对新进展和更正。默认看北京时间近 24 小时 | 小红书、知乎、Reddit、X、B 站、YouTube 等可用来源，结合公开网页和原始公告 |
 | [recall](skills/recall/SKILL.md) | 找回旧笔记或收藏，跨主题定位到小节和 CSV 记录 | P-LifeLibrary 实时目录和原文，只读 |
-| [thread-memory](skills/thread-memory/SKILL.md) | 继续上次讨论，查历史决定和待办，按授权定期整理 | 本项目的 T3 对话与本机脱敏摘要 |
+| [thread-memory](skills/thread-memory/SKILL.md) | 继续上次讨论，核对历史决定和待办 | 仅按需读取本项目的 T3 对话原文 |
 | [collect](skills/collect/SKILL.md) | 对照旧笔记整理资料，授权入库后维护标签、摘要和索引 | 链接、摘录、图片和 P-LifeLibrary |
 | [investigate](skills/investigate/SKILL.md) | 核查具体说法，追溯同源转载，找出反例和适用条件 | 原始网页、[知乎](sources/zhihu/hosts.md)、小红书、[Reddit](sources/reddit/hosts.md) 和 [X](sources/x/hosts.md) 等 |
 | [wrap-up](skills/wrap-up/SKILL.md) | 总结这轮改了什么决定、为什么、下一步从哪继续 | 当前对话、指定的交接材料或任务记录 |
@@ -122,11 +122,9 @@ fi
 
 新增技能时，在 `skills/<技能名>/` 写 `SKILL.md`，登记所用来源。指令型技能的 `entry` 和 `guide` 都指向这一个文件。需要本地计算时才把 `entry` 指向 Python 脚本，并补充样例。脚本直接导入共用模块，不复制代码或创建链接。
 
-### T3 跨线程记忆
+### T3 跨线程检索
 
-T3 普通新线程会按[启动规则](skills/thread-memory/SKILL.md#新线程启动)读取本项目的主题索引。例如问“推荐个音箱”时，助手会用相关主题找回你的偏好，核对原对话。可以运行 `python3 -B agent.py skill thread-memory index` 查看主题，用 `search 关键词` 查摘要，用 `status` 查看起始时间和各线程进度。
-
-自动整理在 T3 的 Scheduled tasks 中单独启用或暂停。只处理授权时间起本项目的用户对话。偏好、决定、待办、经验和进度一起存入主工作区的 `.private/memory/t3/state.jsonl`，本机明文，已忽略，不同步到个人知识库。暂停保留历史，恢复后补处理未读消息。新克隆默认不开启。详见[回查和整理规则](skills/thread-memory/SKILL.md)。
+问“上次为什么选这个方案？”时，助手按[检索规则](skills/thread-memory/SKILL.md)搜索本项目的历史线程，回读相关原文并给出出处。新线程不预读历史，检索不保存摘要或进度。需要长期保存的内容可明确要求用 [collect](skills/collect/SKILL.md) 写入个人知识库。
 
 ### 个人记录
 

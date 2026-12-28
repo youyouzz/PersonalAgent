@@ -123,8 +123,8 @@
       "sources": ["xiaohongshu", "zhihu", "reddit", "x", "bilibili", "youtube"]
     },
     "thread-memory": {
-      "description": "检索 T3 历史对话，按授权整理偏好、决定、经验和待办",
-      "entry": "scripts/memory.py",
+      "description": "按需检索本项目 T3 历史对话，回读原文核对决定和待办",
+      "entry": "SKILL.md",
       "guide": "SKILL.md",
       "sources": []
     },
