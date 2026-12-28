@@ -80,6 +80,13 @@ def check_parts(action, via, parts):
     return checks
 
 
+def plan_search(params, have, *, local=False):
+    """Multi-platform searches use relevance ordering. Standalone routes keep their own defaults."""
+    _fields(params, ("query", "limit"), ("query",), "search")
+    paths = [via for via in have if via in VIAS]
+    return dict(route("search", paths, sort="comprehensive", local=local, **params), source="xiaohongshu")
+
+
 def route(action, have, *, need=None, only=None, tried=(), query=None, sort="latest",
           limit=DEFAULT_LIMIT, url=None, comment_limit=DEFAULT_LIMIT, local=False):
     """Choose a permitted path for each needed part and print the read-only calls.

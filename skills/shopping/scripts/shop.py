@@ -9,7 +9,6 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from core import market, platforms
-from sources.xiaohongshu import xhs_tools
 from comparison import DEFAULT_MARKETS, WHOLESALE, compare
 from evidence import prepare
 from history import ACTIONS, feedback, task_store, track, view
@@ -21,13 +20,13 @@ def plan(query, city, limit, have, *, include_xianyu=False, include_1688=False, 
     query = market.check_query(query)
     if city is not None:
         market.check_city(city)
-    have = platforms.capabilities(have)
+    have = tuple(have)  # Reuse the same authorized paths even when the caller supplies an iterator.
     # Each optional market has its own switch. Second-hand never turns on wholesale.
     markets = (*DEFAULT_MARKETS, *(("xianyu",) if include_xianyu or city else ()),
                *((WHOLESALE,) if include_1688 else ()))
-    reports = ("reddit", "x") if overseas else ()
+    reports = ("zhihu", "xiaohongshu") + (("reddit", "x") if overseas else ())
     reads = {}
-    for name in (*markets, "zhihu", *reports):
+    for name in (*markets, *reports):
         params = {"query": query, "limit": limit}
         if city and name == "xianyu":
             params["city"] = city
@@ -36,14 +35,9 @@ def plan(query, city, limit, have, *, include_xianyu=False, include_1688=False, 
         except ValueError as exc:
             reads[name] = {"source": name, "action": "search", "steps": [],
                            "unavailable": "BAD_INPUT", "reason": str(exc)}
-    try:
-        xhs = xhs_tools.route("search", [v for v in have if v in xhs_tools.VIAS],
-                              query=query, limit=limit, sort="comprehensive", local=local)
-    except ValueError as exc:
-        xhs = {"action": "search", "steps": [], "unavailable": "BAD_INPUT", "reason": str(exc)}
     return {"schema": "shopping-plan/1", "executed": False,
             "products": [reads[n] for n in markets],
-            "experience": [reads["zhihu"], dict(xhs, source="xiaohongshu"), *(reads[s] for s in reports)],
+            "experience": [reads[n] for n in reports],
             "next": "先核对具体商品，再按型号查长期反馈。仅执行获准的路径，知乎需确认额度。"
                     + ("1688 卡片是单价，按采购量核实起批量、阶梯价、运费和税费后才算整单。" if include_1688 else "")}
 

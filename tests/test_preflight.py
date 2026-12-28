@@ -122,6 +122,16 @@ class PreflightTest(unittest.TestCase):
         with patch.dict(os.environ, {"PERSONAL_AGENT_ZHIHU_CLI": str(binary)}):
             self.assertIs(platforms.local_availability("zhihu", "search", "zhihu-cli"), True)
 
+    def test_xiaohongshu_search_checks_only_supported_paths(self):
+        self.which.clear()
+        out = platforms.plan("xiaohongshu", "search", SEARCH, ["opencli,host.browser,zhihu-cli"], local=True)
+        self.assertEqual([s["via"] for s in out["steps"]], ["host.browser"])
+        self.assertEqual({c["via"]: c["local"] for c in out["preflight"]}, {"opencli": False, "host.browser": None})
+        self.assertFalse(out["access_checked"])
+        self.assertFalse(platforms.plan("xiaohongshu", "search", SEARCH, ["zhihu-cli"])["steps"])
+        with self.assertRaises(ValueError):
+            platforms.plan("xiaohongshu", "search", dict(SEARCH, only="opencli"), ["opencli"])
+
     def test_self_routed_source_checks_each_call_separately(self):
         self.reads([("xiaohongshu", "search", "read"), ("xiaohongshu", "note", "read")])
         url = "https://www.xiaohongshu.com/explore/abc?xsec_token=t"

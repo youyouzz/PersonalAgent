@@ -497,14 +497,6 @@ class XTest(CheckedItems):
 
 
 class PlatformBoundaryTest(unittest.TestCase):
-    """The common receipt boundary, with both sources added to the registry for the test only."""
-
-    def setUp(self):
-        sources = platforms.SOURCES + tuple(s for s in ("reddit", "x") if s not in platforms.SOURCES)
-        patcher = mock.patch.object(platforms, "SOURCES", sources)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
     def test_receipts_round_trip_with_canonical_targets(self):
         target = POST + "kettle/kx9z1/?utm_source=share&context=3"
         receipts = [

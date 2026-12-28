@@ -89,6 +89,20 @@ class SourceBoundaryTest(CliTestCase):
         for item in result["products"]:
             self.assertEqual("深圳" in str(item), item["source"] == "xianyu")
 
+    def test_search_and_shopping_share_xiaohongshu_routes(self):
+        args = ("plan", "--query", "四件套", "--limit", "3", "--have", "opencli,host.browser,zhihu-cli")
+        search = self.cli("skill", "search", *args, "--only", "xiaohongshu")
+        shopping = self.cli("skill", "shopping", *args)
+        xhs = shopping["experience"][1]
+        self.assertEqual(xhs["source"], "xiaohongshu")
+        self.assertEqual(xhs["input"], {"query": "四件套", "limit": 3, "sort": "comprehensive"})
+        self.assertEqual(search["steps"], xhs["steps"])
+        step, = search["steps"]
+        self.assertEqual((step["via"], step["fallback"]), ("opencli", "host.browser"))
+        standalone = self.cli("source", "xiaohongshu", "route", "--action", "search",
+                              "--query", "四件套", "--have", "opencli")
+        self.assertEqual(standalone["input"]["sort"], "latest")
+
     def test_error_boundaries_do_not_disclose_tool_messages(self):
         for code, expected in (("AUTH_REQUIRED", "NEED_LOGIN"), ("CAPTCHA", "CAPTCHA"),
                                ("RATE_LIMITED", "RATE_LIMITED"), ("SECURITY_BLOCK", "ACCESS_RESTRICTED")):

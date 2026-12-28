@@ -88,6 +88,9 @@ def plan(source, action, params, have, *, local=False):
     matches each step exactly.
     """
     have = capabilities(have)
+    if source == "xiaohongshu" and action == "search":
+        from sources.xiaohongshu.xhs_tools import plan_search
+        return plan_search(params, have, local=local)
     steps = [s for s in routes(source, action, params) if s["via"] in have]
     if not local:
         return {"source": source, "action": action, "steps": steps,

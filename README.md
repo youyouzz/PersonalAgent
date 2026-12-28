@@ -4,7 +4,7 @@
 
 | 技能 | 任务 | 材料或平台 |
 |---|---|---|
-| [search](skills/search/SKILL.md) | 根据需要的证据选择一个来源，有缺口再补查 | 宿主网页、[Wikidata](sources/wikidata/hosts.md)、[Telegram 搜索群](sources/telegram/hosts.md)、[PanSou 网盘搜索](sources/pansou/hosts.md)和既有平台 |
+| [search](skills/search/SKILL.md) | 查公开资料或[找现成技能](skills/search/SKILL.md#寻找现成技能) | 宿主网页、[Wikidata](sources/wikidata/hosts.md)、[Telegram 搜索群](sources/telegram/hosts.md)、[PanSou 网盘搜索](sources/pansou/hosts.md)和既有平台 |
 | [shopping](skills/shopping/SKILL.md) | 核对同款规格、材质和评价，按实际采购量比较含运费的总价，按需记住价格和取舍 | 默认查[淘宝／天猫](sources/taobao/hosts.md)和[拼多多](sources/pinduoduo/hosts.md)。批发加查 [1688](sources/1688/hosts.md)，二手加查[闲鱼](sources/xianyu/hosts.md) |
 | [xhs-rent](skills/xhs-rent/SKILL.md) | 从[片区找小区](skills/xhs-rent/references/communities.md)，再找业主本人出租的线索，跟踪费用，准备[看房和交接](skills/xhs-rent/references/visit.md) | 住建名录和贝壳公开介绍辅助核名。[小红书](sources/xiaohongshu/hosts.md)找帖，明确接受引荐才开启 `--include-referrals` |
 | [social-news](skills/social-news/SKILL.md) | 汇总国内外社媒新闻，合并同源转载，核对新进展和更正。默认看北京时间近 24 小时 | 小红书、知乎、Reddit、X、B 站、YouTube 等可用来源，结合公开网页和原始公告 |
@@ -25,6 +25,7 @@
 
 用助手打开仓库，按 [AGENTS.md](AGENTS.md) 选择技能。可以直接这样说。
 
+- “有没有能批量写入飞书多维表格的现成技能？看看需要哪些权限，先别安装。”
 - “用 social-news 看看国内外社媒过去 24 小时有什么新闻。挑五条，附原始出处，把没核实的单列。”
 - “如果持续降息，我以前怎么考虑退休安排的？只看旧笔记，把假设和做过的决定分开。”
 - “用 collect 整理这两篇文章。和库里的旧笔记对照，只给我看值得补的内容，先别写。”
@@ -39,7 +40,10 @@
 在仓库根目录使用 Python 3.9+。下列命令都在本机运行，不需要模型密钥、登录或后台服务。
 
 ```sh
-# 查看已登记的平台源、个人知识库和技能
+# 快速浏览知识库、平台和技能简介
+python3 -B agent.py list --brief
+
+# 查看完整 JSON 目录，包含平台动作、技能依赖和指南路径
 python3 -B agent.py list
 
 # 只显示技能说明，不会启动模型、访问网页或写入笔记
@@ -120,9 +124,7 @@ fi
 
 ### T3 跨线程记忆
 
-T3 普通新线程按项目指令在首轮运行 `python3 -B agent.py skill thread-memory startup --project <当前项目ID>`。精简索引只列有效主题，最多 1200 个字符。问“推荐个音箱”时，即使没说“按我的偏好”，助手也会按相关主题查摘要、核对原文。索引截断不影响完整检索。限定材料、禁用记忆、定时任务和子任务跳过启动步骤。
-
-问“上次这个方案为什么改了？”时，助手先用主题找线索，再核对原对话。也可以运行 `python3 -B agent.py skill thread-memory index` 查看主题，用 `search 关键词` 查摘要，用 `status` 查看起始时间和各线程进度。没有命中也可以按需回查更早的 T3 原文。
+T3 普通新线程会按[启动规则](skills/thread-memory/SKILL.md#新线程启动)读取本项目的主题索引。例如问“推荐个音箱”时，助手会用相关主题找回你的偏好，核对原对话。可以运行 `python3 -B agent.py skill thread-memory index` 查看主题，用 `search 关键词` 查摘要，用 `status` 查看起始时间和各线程进度。
 
 自动整理在 T3 的 Scheduled tasks 中单独启用或暂停。只处理授权时间起本项目的用户对话。偏好、决定、待办、经验和进度一起存入主工作区的 `.private/memory/t3/state.jsonl`，本机明文，已忽略，不同步到个人知识库。暂停保留历史，恢复后补处理未读消息。新克隆默认不开启。详见[回查和整理规则](skills/thread-memory/SKILL.md)。
 

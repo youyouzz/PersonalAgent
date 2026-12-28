@@ -13,7 +13,8 @@ from core.catalog import load
 from core.receipts import checked_results
 
 WEB = web_search.VIA
-SITES = {"wechat": "mp.weixin.qq.com", "weibo": "weibo.com", "telegram": "t.me"}
+SKILL_SITES = ("skillhub.cn", "skills.sh")
+SITES = {"wechat": "mp.weixin.qq.com", "weibo": "weibo.com", "telegram": "t.me", "skill": SKILL_SITES[0]}
 # An ordered preference is not a queue. Never send several providers the same question at once.
 PREFERENCES = {
     **{intent: (WEB,) for intent in ("web", "research", "academic", "film", *SITES)},
@@ -27,7 +28,7 @@ PREFERENCES = {
 GAPS = ("empty", "missing", "failed", "blocked")
 
 
-def _first(source, intent, params, have, local):
+def _first(source, intent, params, have, local, site):
     if source == WEB:
         if WEB not in have:
             return None
@@ -36,29 +37,28 @@ def _first(source, intent, params, have, local):
             query += " paper DOI"
         elif intent == "film":
             query += " 电影 电视剧"
-        if intent in SITES:
-            return web_search.site_step(query, SITES[intent], limit=params["limit"])
+        if site:
+            return web_search.site_step(query, site, limit=params["limit"])
         return {"via": WEB, "query": query, "limit": params["limit"]}
-    if source == "xiaohongshu":
-        from sources.xiaohongshu import xhs_tools
-        plan = xhs_tools.route("search", [v for v in have if v in xhs_tools.VIAS],
-                               sort="comprehensive", local=local, **params)
-    else:
-        plan = platforms.plan(source, "search", params, have, local=local)
+    plan = platforms.plan(source, "search", params, have, local=local)
     return next(iter(plan["steps"]), None)
 
 
-def plan(query=None, *, intent="web", have=(), only=None, limit=5, tried=(), gap=None, local=False):
+def plan(query=None, *, intent="web", have=(), only=None, limit=5, tried=(), gap=None, local=False,
+         skill_site=None):
     """Select one eligible provider and path. A second decision needs a specific unresolved gap."""
     policy = PREFERENCES[intent]
     out = {"schema": "search-plan/1", "intent": intent, "executed": False, "steps": [],
            "source": None, "access_checked": False}
     if not policy:
         return dict(out, stop=intent, handoff="recall" if intent == "personal" else "manual")
+    if skill_site is not None and (intent != "skill" or skill_site not in SKILL_SITES):
+        raise ValueError("--skill-site 仅用于 skill 意图，须指定支持的技能站点")
+    site = skill_site or SITES.get(intent)
     if only is not None:
         if only != WEB and only not in load()["skills"]["search"]["sources"]:
             raise ValueError("未登记的搜索来源")
-        if intent in SITES and only not in policy:
+        if site and only not in policy:
             raise ValueError("指定来源无法限定该站点")
         policy = (only,)
     tried = set(tried)
@@ -76,7 +76,7 @@ def plan(query=None, *, intent="web", have=(), only=None, limit=5, tried=(), gap
     for source in policy:
         if source in tried:
             continue
-        step = _first(source, intent, params, paths, local)
+        step = _first(source, intent, params, paths, local, site)
         if step:
             return dict(out, source=source, params=params, steps=[step], gap=gap,
                         reason="explicit" if only else "gap" if gap else
@@ -146,6 +146,8 @@ def main():
     for cmd in ("plan", "run"):
         sub = commands.add_parser(cmd, allow_abbrev=False, help="只选路径" if cmd == "plan" else "仅在选中 Wikidata 或 PanSou 时直连")
         sub.add_argument("--intent", choices=tuple(PREFERENCES), action=_Once, default=argparse.SUPPRESS)
+        sub.add_argument("--skill-site", choices=SKILL_SITES, action=_Once, default=argparse.SUPPRESS,
+                         help=f"仅用于 --intent skill，限定一个技能站点（默认 {SKILL_SITES[0]}）")
         sub.add_argument("--only", action=_Once, default=argparse.SUPPRESS,
                          help="用户限定的单一来源，填平台名或 host.websearch")
         sub.add_argument("--query", help="脱敏后的公开检索词")

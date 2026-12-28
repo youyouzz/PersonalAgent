@@ -367,12 +367,6 @@ class SubtitleParseTest(unittest.TestCase):
 
 
 class PlatformBoundaryTest(unittest.TestCase):
-    def setUp(self):
-        sources = tuple(dict.fromkeys(platforms.SOURCES + ("bilibili", "youtube")))
-        patcher = mock.patch.object(platforms, "SOURCES", sources)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
     def test_receipts_validate_and_drop_tracking_and_uploader_details(self):
         search = platforms.normalize("bilibili", "search", {"query": "机械键盘", "limit": 10}, "opencli",
                                      {"ok": True, "data": BL_SEARCH})
@@ -476,9 +470,6 @@ class GuideTest(unittest.TestCase):
 
     def test_registered_sources_work_from_the_command_line(self):
         catalog = load()["sources"]
-        names = [n for n in ("bilibili", "youtube") if n in platforms.SOURCES and n in catalog]
-        if not names:
-            self.skipTest("video sources are not registered yet")
         with tempfile.TemporaryDirectory() as tmp:
             env = {**os.environ, "HOME": tmp, "PYTHONPATH": "", "PATH": tmp}
 
@@ -489,7 +480,7 @@ class GuideTest(unittest.TestCase):
                 self.assertEqual(p.returncode, 2 if fail else 0, p.stderr)
                 return None if fail else json.loads(p.stdout)
 
-            for name in names:
+            for name in ("bilibili", "youtube"):
                 with self.subTest(source=name):
                     self.assertEqual(list(platforms.adapter(name).ACTIONS), catalog[name]["actions"])
                     target = f"{BL}?p=2&vd_source=SECRET" if name == "bilibili" else f"https://youtu.be/{YT_ID}?si=SECRET"
@@ -511,12 +502,12 @@ class GuideTest(unittest.TestCase):
                                 "host.websearch", data={"empty": True})
                     self.assertEqual(empty["status"], "empty")
                     cli(name, "run", "--action", "search", "--query", "机械键盘", "--via", "host.websearch", fail=True)
-            if "bilibili" in names:
-                args = ("--action", "read", "--target", BL_P2)
-                step = cli("bilibili", "route", *args, "--have", "opencli")["steps"][0]
-                self.assertEqual(cli("bilibili", "check-call", *args, data=step), {"allowed": True})
-                cli("bilibili", "check-call", *args, data=dict(step, argv=["opencli", "bilibili", "video", BV]),
-                    fail=True)
+
+            args = ("--action", "read", "--target", BL_P2)
+            step = cli("bilibili", "route", *args, "--have", "opencli")["steps"][0]
+            self.assertEqual(cli("bilibili", "check-call", *args, data=step), {"allowed": True})
+            cli("bilibili", "check-call", *args, data=dict(step, argv=["opencli", "bilibili", "video", BV]),
+                fail=True)
 
 
 if __name__ == "__main__":

@@ -97,81 +97,81 @@
   },
   "skills": {
     "search": {
-      "description": "按问题选择一个检索入口，默认宿主网页，有具体缺口再补查，合并同源链接",
+      "description": "查公开资料、站内内容、网盘链接或现成技能，按证据选源和去重",
       "entry": "scripts/search.py",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
       "sources": ["wikidata", "telegram", "pansou", "xiaohongshu", "zhihu", "reddit", "x", "bilibili", "youtube", "taobao", "pinduoduo", "xianyu", "1688"]
     },
     "shopping": {
-      "description": "默认比较淘宝／天猫和拼多多，按需只读淘宝购物车、查 1688、闲鱼和海外反馈，跟踪价格及用户明确的取舍",
+      "description": "比较商品、规格与到手价，查看淘宝购物车，跟踪价格和取舍",
       "entry": "scripts/shop.py",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
       "sources": ["taobao", "pinduoduo", "xianyu", "1688", "zhihu", "xiaohongshu", "reddit", "x"]
     },
     "xhs-rent": {
-      "description": "从片区确认小区和别名，再找业主本人出租的线索，按需跟踪、看房、核对合同和交接",
+      "description": "按片区找小区和业主直租线索，跟踪看房、合同与交接",
       "entry": "scripts/search.py",
       "guide": "SKILL.md",
       "sources": ["xiaohongshu"]
     },
     "social-news": {
-      "description": "搜集国内外社媒的近期新闻，按事件合并转载，核对新进展、更正和原始出处",
+      "description": "汇总国内外社媒新闻、热点和事件进展，核对原始出处",
       "entry": "SKILL.md",
       "guide": "SKILL.md",
       "sources": ["xiaohongshu", "zhihu", "reddit", "x", "bilibili", "youtube"]
     },
     "thread-memory": {
-      "description": "T3 新线程先读本项目精简主题索引，按需回读旧对话，按授权增量整理偏好、决定、待办和经验",
+      "description": "检索 T3 历史对话，按授权整理偏好、决定、经验和待办",
       "entry": "scripts/memory.py",
       "guide": "SKILL.md",
       "sources": []
     },
     "recall": {
-      "description": "跨主题检索个人笔记和收藏，按标签、摘要、小节与全文定位 Markdown 和 CSV 原文",
+      "description": "检索个人笔记、收藏和过往研究，定位原文",
       "entry": "scripts/recall.py",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
       "sources": []
     },
     "collect": {
-      "description": "对照已有收藏整理笔记，明确要求入库后补标签和摘要并更新知识库索引",
+      "description": "对照已有收藏整理笔记，按授权更新个人知识库",
       "entry": "SKILL.md",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
       "sources": ["zhihu", "xiaohongshu", "taobao", "pinduoduo", "xianyu", "1688", "reddit", "x", "bilibili", "youtube"]
     },
     "investigate": {
-      "description": "核查具体说法、找反例和风险，区分独立证据与同源转载，说明结论适用条件",
+      "description": "核查说法、找反例和风险，说明结论适用条件",
       "entry": "SKILL.md",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
       "sources": ["zhihu", "xiaohongshu", "taobao", "pinduoduo", "xianyu", "1688", "reddit", "x", "bilibili", "youtube", "wikidata"]
     },
     "wrap-up": {
-      "description": "为下次对话提炼决定、理由和待办，区分临时交接、任务进度、项目决定和长期经验",
+      "description": "为下次对话整理交接，提炼决定、理由和待办",
       "entry": "SKILL.md",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
       "sources": []
     },
     "library-maintenance": {
-      "description": "只读检查个人知识库的索引、标签、摘要、断链、重复、导航遗漏和时效",
+      "description": "只读检查知识库索引、元数据、断链、重复和时效",
       "entry": "scripts/audit.py",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
       "sources": []
     },
     "travel": {
-      "description": "规划行程，通过 Trip.com 查询酒店和交通报价，核实开放和预约条件、交通衔接、费用及备选安排",
+      "description": "规划行程，核对酒店与交通报价、预约和备选安排",
       "entry": "SKILL.md",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
       "sources": ["trip", "xiaohongshu", "zhihu", "reddit", "x"]
     },
     "video-digest": {
-      "description": "用 B 站和 YouTube 的字幕全文按主题总结观点、证据、数据与限制，按需定位原话",
+      "description": "按标题找 B 站和 YouTube 视频，读完已有字幕后按主题总结",
       "entry": "SKILL.md",
       "guide": "SKILL.md",
       "sources": ["bilibili", "youtube"]

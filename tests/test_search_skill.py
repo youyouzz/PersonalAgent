@@ -26,7 +26,7 @@ class SearchSkillTest(CliTestCase):
     def test_choose_one_by_evidence_not_by_language(self):
         cases = {
             **{intent: ("host.websearch", None)
-               for intent in ("web", "research", "academic", "wechat", "weibo", "telegram", "film")},
+               for intent in ("web", "research", "academic", "wechat", "weibo", "telegram", "film", "skill")},
             "entity": ("wikidata", "search_items"), "domestic": ("xiaohongshu", None),
             "overseas": ("reddit", None),
         }
@@ -43,6 +43,7 @@ class SearchSkillTest(CliTestCase):
         with patch.object(platforms, "execute", side_effect=AssertionError):
             for intent, query, scope in (
                     ("web", Q, {}), ("research", Q, {}), ("academic", Q + " paper DOI", {}),
+                    ("skill", Q, {"domains": ["skillhub.cn"]}),
                     ("film", Q + " 电影 电视剧", {}), ("wechat", Q, {"domains": ["mp.weixin.qq.com"]}),
                     ("weibo", Q, {"domains": ["weibo.com"]}), ("telegram", Q, {"domains": ["t.me"]})):
                 with self.subTest(intent=intent):
@@ -52,6 +53,29 @@ class SearchSkillTest(CliTestCase):
                     self.assertEqual(search.plan(Q, intent=intent, have=["wikidata-mcp"])["stop"], "NO_ROUTE")
                     retry = search.plan(Q, intent=intent, have=ALL, tried=["host.websearch"], gap="blocked")
                     self.assertEqual(retry["stop"], "NO_ROUTE")
+
+    def test_skill_discovery_only_hands_off_one_approved_site(self):
+        for site in ("skillhub.cn", "skills.sh"):
+            with self.subTest(site=site):
+                out = self.cli("run", "--local", "--intent", "skill", "--skill-site", site,
+                               "--query", "飞书 多维表格", "--limit", "3", "--have", ALL[0])
+                self.assertEqual((out["source"], out["executed"]), ("host.websearch", False))
+                self.assertEqual(out["steps"], [{"via": "host.websearch", "query": "飞书 多维表格",
+                                                 "domains": [site], "limit": 3}])
+        self.assertFalse(self.home.exists())
+
+    def test_skill_discovery_cannot_override_scope_or_retry_the_same_engine(self):
+        opts = dict(intent="skill", have=ALL)
+        with patch.object(platforms, "execute", side_effect=AssertionError):
+            for extra in ({"only": "wikidata"}, {"only": "pansou"}, {"skill_site": "example.org"}):
+                with self.subTest(extra=extra), self.assertRaises(ValueError):
+                    search.run(query=Q, **opts, **extra)
+            with self.assertRaises(ValueError):
+                search.plan(Q, intent="wechat", skill_site="skills.sh", have=ALL)
+            with self.assertRaises(ValueError):
+                search.run(query="OCR token=private", **opts)
+            retry = search.plan(Q, **opts, skill_site="skills.sh", tried=["host.websearch"], gap="empty")
+            self.assertEqual(retry["stop"], "NO_ROUTE")
 
     def test_telegram_prefers_the_users_search_group_and_never_runs_it(self):
         have = ["telegram-bot", *ALL]
@@ -111,6 +135,7 @@ class SearchSkillTest(CliTestCase):
 
     def test_invalid_scope_is_not_silently_broadened(self):
         for flags in (("--only", ""), ("--only", "reddit", "--only", "wikidata"),
+                      ("--intent", "skill", "--skill-site", "skills.sh", "--skill-site", "skillhub.cn"),
                       ("--intent", "personal", "--intent", "research")):
             self.cli("plan", "--query", Q, "--have", ALL[0], *flags, expected=None)
 

@@ -43,11 +43,21 @@ class PersonalAgentTest(unittest.TestCase):
 
     def test_catalog_and_unregistered_paths(self):
         catalog = self.run_json("list")
+        self.assertEqual(catalog, load())
         self.assertEqual(catalog["skills"]["xhs-rent"]["sources"], ["xiaohongshu"])
         self.assertIn("read", catalog["sources"]["xiaohongshu"]["actions"])
         self.run_cli("source", "../skills/xhs-rent", fail=True)
         self.run_cli("skill", "unknown", fail=True)
         self.assertFalse((self.tmp / ".local").exists())
+
+    def test_brief_catalog_lists_names_and_skill_descriptions_only(self):
+        self.env["PERSONAL_AGENT_LIFE_LIBRARY"] = str(self.tmp / "missing-library")
+        catalog = load()
+        library, sources, *skills = self.run_cli("list", "--brief").splitlines()
+        self.assertEqual(library, "知识库 " + "、".join(catalog["knowledge_bases"]))
+        self.assertEqual(sources, "平台 " + "、".join(catalog["sources"]))
+        self.assertEqual(skills, [f"{name} {spec['description']}" for name, spec in catalog["skills"].items()])
+        self.assertFalse(list(self.tmp.iterdir()))
 
     def test_platform_works_without_a_rental_task(self):
         records = json.loads((ROOT / "tests/fixtures/furniture.json").read_text(encoding="utf-8"))

@@ -1,8 +1,7 @@
 """Offline checks for the optional 1688 wholesale source and order comparison. All data is made up.
 
 Rows follow the OpenCLI 2.1.0 release (clis/1688/search.js, item.js). The package name is not
-an identifier, so it is loaded with importlib. Until core/platforms.py registers 1688, tests
-that use the shared receipt path register it in memory for their own duration only.
+an identifier, so it is loaded with importlib.
 """
 
 import copy
@@ -29,7 +28,6 @@ from comparison import compare
 wholesale = import_module("sources.1688.adapter")
 del sys.path[:2]
 
-REGISTERED = "1688" in platforms.SOURCES
 ID, OTHER = "900000000001", "900000000002"
 URL = f"https://detail.1688.com/offer/{ID}.html"
 MATCH = {"model": "示例收纳盒", "size": "大号", "version": "加厚", "units": 1}
@@ -102,10 +100,6 @@ class Offline(unittest.TestCase):
         guard = mock.patch.object(socket, "socket", side_effect=AssertionError("network access"))
         guard.start()
         self.addCleanup(guard.stop)
-        if not REGISTERED:
-            patcher = mock.patch.object(platforms, "SOURCES", (*platforms.SOURCES, "1688"))
-            patcher.start()
-            self.addCleanup(patcher.stop)
 
 
 class WholesaleSourceTest(Offline):
@@ -352,8 +346,7 @@ class WholesaleComparisonTest(Offline):
             self.assertEqual([r["source"] for r in products(*flags)], ["taobao", "pinduoduo", "xianyu"])
         both = products("--include-xianyu", "--include-1688")
         self.assertEqual([r["source"] for r in both], ["taobao", "pinduoduo", "xianyu", "1688"])
-        if REGISTERED:
-            self.assertEqual(both[-1]["steps"][0]["argv"][:3], ["opencli", "1688", "search"])
+        self.assertEqual(both[-1]["steps"][0]["argv"][:3], ["opencli", "1688", "search"])
         self.assertFalse(Path(folder.name, "private").exists())
 
     def test_history_splits_order_sizes_and_keeps_retail_series(self):
@@ -409,7 +402,6 @@ class WholesaleComparisonTest(Offline):
         with self.assertRaises(ValueError):
             compare(batch(dict(tmall(), reviews=[dict(reviews[0], key=900000000001)])))
 
-    @unittest.skipUnless(REGISTERED, "core/platforms.py 尚未登记 1688")
     def test_repository_commands_end_to_end(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
