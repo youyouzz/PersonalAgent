@@ -122,6 +122,12 @@
       "guide": "SKILL.md",
       "sources": ["xiaohongshu", "zhihu", "reddit", "x", "bilibili", "youtube"]
     },
+    "thread-memory": {
+      "description": "T3 新线程先读本项目精简主题索引，按需回读旧对话，按授权增量整理偏好、决定、待办和经验",
+      "entry": "scripts/memory.py",
+      "guide": "SKILL.md",
+      "sources": []
+    },
     "recall": {
       "description": "跨主题检索个人笔记和收藏，按标签、摘要、小节与全文定位 Markdown 和 CSV 原文",
       "entry": "scripts/recall.py",
