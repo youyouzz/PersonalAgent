@@ -1,0 +1,66 @@
+{
+  "schema": "shopping-batch/1",
+  "savings": {"need": 1, "baseline": "天猫单买", "min_saving": 6},
+  "offers": [
+    {
+      "source": "taobao", "site": "tmall", "item_id": "900000008001", "sku_id": "910000008001",
+      "scope": "sku", "observed_at": "2025-03-02T10:00:00+08:00", "condition": "new", "available": true,
+      "match": {"model": "虚构云页 Y17 衬衫", "size": "M 胸围104cm", "version": "白色常规款", "units": 1},
+      "material": {"via": "label", "value": "棉100%"},
+      "price": 89, "price_verified": true, "shipping": 0,
+      "buy": {"id": "天猫单买", "verified": true, "exchange": 0}
+    },
+    {
+      "source": "taobao", "site": "tmall", "item_id": "900000008001", "sku_id": "910000008001",
+      "scope": "sku", "observed_at": "2025-03-02T10:00:00+08:00", "condition": "new", "available": true,
+      "match": {"model": "虚构云页 Y17 衬衫", "size": "M 胸围104cm", "version": "白色常规款", "units": 1},
+      "material": {"via": "label", "value": "棉100%"},
+      "price": 89, "price_verified": true, "shipping": 0,
+      "conditions": ["coupon"], "conditions_met": true, "discount": 10,
+      "buy": {"id": "天猫满减", "verified": true, "coupon_min": 100, "filler": 16, "exchange": 0}
+    },
+    {
+      "source": "pinduoduo", "item_id": "940000008001", "variant": "白色 M", "mode": "single",
+      "scope": "detail", "observed_at": "2025-03-02T10:04:00+08:00", "condition": "new", "available": true,
+      "match": {"model": "虚构云页 Y17 衬衫", "size": "M 胸围104cm", "version": "白色常规款", "units": 1},
+      "material": {"via": "parameter", "value": "棉100%"},
+      "price": 79, "price_verified": true, "shipping": 4,
+      "reviews": [{"kind": "followup", "matched": true, "excerpt": "虚构样本，洗过五次没缩水"}],
+      "buy": {"id": "拼多多单买", "verified": true, "exchange": 8}
+    },
+    {
+      "source": "pinduoduo", "item_id": "940000008001", "variant": "白色 M", "mode": "group",
+      "scope": "detail", "observed_at": "2025-03-02T10:04:00+08:00", "condition": "new", "available": true,
+      "match": {"model": "虚构云页 Y17 衬衫", "size": "M 胸围104cm", "version": "白色常规款", "units": 1},
+      "material": {"via": "parameter", "value": "棉100%"},
+      "price": 69, "price_verified": true, "shipping": 4, "conditions_met": null,
+      "buy": {"id": "拼多多拼单", "verified": false, "exchange": 8}
+    },
+    {
+      "source": "taobao", "site": "tmall", "item_id": "900000008001", "sku_id": "910000008001",
+      "scope": "sku", "observed_at": "2025-03-02T10:00:00+08:00", "condition": "new", "available": true,
+      "match": {"model": "虚构云页 Y17 衬衫", "size": "M 胸围104cm", "version": "白色常规款", "units": 1},
+      "material": {"via": "label", "value": "棉100%"},
+      "price": 69, "price_verified": true, "shipping": 0, "conditions": ["member"], "conditions_met": true,
+      "buy": {"id": "天猫新开会员", "verified": true, "member_fee": 22, "exchange": 0}
+    },
+    {
+      "source": "1688", "item_id": "980000008001", "variant": "白色 M",
+      "scope": "detail", "observed_at": "2025-03-02T10:08:00+08:00", "condition": "new", "available": true,
+      "match": {"model": "虚构云页 Y17 衬衫", "size": "M 胸围104cm", "version": "白色常规款", "units": 1},
+      "material": {"via": "label", "value": "棉100%"},
+      "price": 32, "price_verified": true, "shipping": 6, "tax": 1, "unit": "件",
+      "quantity": 2, "moq": 2, "tiers": {"2": 32, "10": 28},
+      "buy": {"id": "两件起批", "verified": true, "exchange": "none"}
+    },
+    {
+      "source": "xianyu", "item_id": "930000008001",
+      "scope": "detail", "observed_at": "2025-03-02T10:12:00+08:00", "condition": "used", "available": true,
+      "match": {"model": "虚构云页 Y17 衬衫", "size": "M 胸围104cm", "version": "白色常规款", "units": 1},
+      "material": {"via": "image", "value": "棉100%"},
+      "condition_note": "袖口起毛，无缺扣，无保修，仅支持寄送",
+      "price": 48, "price_verified": true, "shipping": 8,
+      "buy": {"id": "闲鱼旧衬衫", "verified": true, "exchange": "none"}
+    }
+  ]
+}

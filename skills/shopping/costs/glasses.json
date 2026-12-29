@@ -1,0 +1,24 @@
+{
+  "schema":"shopping-cost/1","model":"glasses","title":"眼镜 · 旧架换片、分购与整套",
+  "keywords":["配镜","眼镜","镜片","镜架","镜框","验光","睛姿","JINS"],"region":"中国大陆，深圳验光示例","observed":"2026-12-29","months":36,
+  "need":"成人，同一有效验光结果、适合的 1.60 普通透明单焦两片、合适镜架和验配服务。先确认处方和加工要求。",
+  "assumptions":"整套按 399 起价，旧架须门店确认两片含加工共 300。两边已有可用验光结果、现场调校无额外费、每副用 36 个月。另购架 80、额外验光 46 仅示范。",
+  "check":"先问是否接外架、损坏责任、瞳距瞳高和售后重做。两边都要验光就两边都计。300 的换片条件与 1.67 升级加价不能混用。未知加工、诊查费用先留空。",
+  "baseline":"set",
+  "common":{"life":36,"shipping":0,"exam":0,"redo":0,"fitting":0},
+  "plans":{
+    "set":{"label":"JINS 1.60 套装","eligible":true,"price":399,"frame":0,"lenses":0},
+    "reuse":{"label":"旧架获准换片情景","eligible":true,"price":0,"frame":0,"lenses":300},
+    "split":{"label":"另买架并单独验光","eligible":null,"price":0,"frame":80,"lenses":300,"exam":46}
+  },
+  "variants":{
+    "仅换片方另付一次验光指导价":{"reuse.exam":46},
+    "换片组合每 18 个月再配一次且有同等可用旧架":{"reuse.life":18},
+    "旧架返工多花 100 元":{"reuse.redo":100}
+  },
+  "evidence":[
+    {"source":"JINS 中国品质保证","published":null,"url":"https://www.jins-cn.com/quality/","level":"高·官方起价","fact":"1.60 非球面镜片含架 399 元起。没有核实可选架库存。"},
+    {"source":"JINS 中国镜片一览","published":null,"url":"https://www.jins-cn.com/lineup/introduce/","level":"高·官方条件，外架待核","fact":"两片单焦透明 1.60 加 0、1.67 加 300、1.74 加 500。可更换镜片商品特定情形另收 300，非任意旧架全包报价。单购只保所购，不交付原片。"},
+    {"source":"深圳医保局医疗服务价格附件 5 第 33 页第 4 项","published":"2026-10-30","url":"https://hsa.sz.gov.cn/attachment/1/1762/1762688/13043091.pdf#page=33","level":"高·深圳指导价","fact":"2026-10-31 起成人显然验光每次分档 46、43.7、41.4、36.8 元，诊查等另核，非总挂号就诊费用。"}
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "schema":"shopping-cost/1","model":"clothes","title":"衣服 · 三款黑色拉链连帽衫每次穿着成本",
+  "keywords":["衣服","外套","连帽衫","平替","衣物","服装","卫衣","每次穿","Nike","H&M","HV0950","FN3885","1304459032"],"region":"中国大陆","observed":"2026-12-29","months":36,
+  "need":"男款黑色全拉链日常叠搭，接受不同面料与剪裁。坚持 Tech 双面顺滑或指定货号就排除换款。",
+  "assumptions":"平均每月穿 3 次。每件可穿次数纯假设，无对照耐洗实测。按页面价能买到、普通达免邮、复购同价、零换码损失和额外洗护试算。",
+  "check":"对照合身旧衣半胸围和袖长，试穿再核同码库存、退换损失、拉链、起球和洗后变形。H&M 大陆仅旧索引，须核现货含运及手感。",
+  "baseline":"tech",
+  "quote_models":{"tech":["HV0950-010","Nike HV0950-010"],"club":["FN3885-010","Nike FN3885-010"],"hm":["1304459032","H&M 1304459032"]},
+  "common":{"wears_month":3,"shipping":0,"exchange":0,"care":0},
+  "plans":{
+    "tech":{"label":"Nike Tech HV0950-010 标准版","eligible":true,"price":779,"repeat":779,"durability":120},
+    "club":{"label":"Nike Club FN3885-010 休闲毛圈","eligible":true,"price":499,"repeat":499,"durability":120},
+    "hm":{"label":"H&M 1304459032 宽松落肩","eligible":null,"price":329,"repeat":329,"durability":60}
+  },
+  "variants":{
+    "Club 只能穿 90 次":{"club.durability":90},
+    "H&M 只能穿 50 次":{"hm.durability":50},
+    "H&M 合身且能穿 108 次":{"hm.durability":108,"hm.eligible":true}
+  },
+  "evidence":[
+    {"source":"Nike 中国 · Tech Windrunner HV0950-010","published":null,"url":"https://www.nike.com.cn/t/tech-windrunner-%E7%94%B7%E5%AD%90%E5%85%A8%E9%95%BF%E6%8B%89%E9%93%BE%E5%BC%80%E8%A5%9F%E8%BF%9E%E5%B8%BD%E8%A1%AB-Te11l7Vi/HV0950-010","level":"高·标价及规格","fact":"黑/黑 779 元，53% 棉、47% 聚酯，双面针织、标准版。两款 Nike 满 399 免普通达。"},
+    {"source":"Nike 中国 · Club FN3885-010","published":null,"url":"https://www.nike.com.cn/t/club-%E7%94%B7%E5%AD%90%E5%85%A8%E9%95%BF%E6%8B%89%E9%93%BE%E5%BC%80%E8%A5%9F%E6%B3%95%E5%BC%8F%E6%AF%9B%E5%9C%88%E8%BF%9E%E5%B8%BD%E8%A1%AB-l5x8fn/FN3885-010","level":"高·标价及规格","fact":"黑/黑/白 499 元，80% 棉、20% 聚酯，法式毛圈不加绒，休闲剪裁。旧索引 449 不采用。"},
+    {"source":"H&M 中国 · 1304459032","published":null,"url":"https://www.hm.com.cn/items/espier-detail?article_number=1304459032","level":"低·上月搜索索引","fact":"329 元，会员满条件可免普通运费。M 参考肩 57、半胸 60、袖 61.5 cm。正文未加载规格，尺码表不能证明有货。"},
+    {"source":"H&M 美国 · 同货号","published":null,"url":"https://www2.hm.com/en_us/productpage.1304459032.html","level":"中·海外规格交叉核对","fact":"聚酯 70%、粘纤 24%、氨纶 6%，方形落肩。海外价格和评价不当大陆实付或耐用证据。"}
+  ]
+}

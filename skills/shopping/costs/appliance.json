@@ -1,0 +1,23 @@
+{
+  "schema":"shopping-cost/1","model":"appliance","title":"家电 · 海尔 180 L 冰箱修还是换",
+  "keywords":["冰箱","家电","维修","换新","压缩机","HC2-180LHC3E0S9","修还是换"],"region":"中国大陆，深圳电价示例","observed":"2026-12-29","months":36,
+  "need":"已有海尔普通两门 180 L 冰箱，过保后换压缩机或购同容量直冷新机，冷藏冷冻能力均够用。",
+  "assumptions":"新机参考价，旧机检修按 300 L 以下大修。备件 400、修后 36 月、新机 96 月、日耗电 0.8 与 0.6 度均假设。深圳历史一档示例。假设网点 20 公里内，无送装差与回收残值。",
+  "check":"先查整机、主要件和上次同件维修保期。问含件、检修、拉修和交通的总价，测电并核换新送装、旧机回收、新机期末价值。预计撑不满就计一次再买新机。",
+  "baseline":"new",
+  "common":{"tariff":"0.6628","shipping":0,"extra":0,"resale":0,"replacement":899,"replacement_kwh_day":"0.60","replacement_life":96},
+  "plans":{
+    "new":{"label":"HC2-180LHC3E0S9 换新","eligible":true,"price":899,"parts":0,"life":96,"kwh_day":"0.60"},
+    "repair":{"label":"旧机过保大修","eligible":true,"price":280,"parts":400,"life":36,"kwh_day":"0.80"}
+  },
+  "variants":{
+    "修后只撑一年":{"repair.life":12},
+    "修后再自付 100 元":{"repair.extra":100},
+    "新机净回收多 150 元":{"new.resale":150}
+  },
+  "evidence":[
+    {"source":"海尔冰箱冷柜保外收费标准","published":null,"url":"https://www.haier.com/support/charges/cooling/","level":"高·官方标准","fact":"普通 300 L 以下更换压缩机检修 280，备件另计。网点单程不超 20 公里交通 0，超过至 80 公里 50，再远 100。先核维修类别与拒修返送条款。"},
+    {"source":"海尔 180 L 直冷定频两门 HC2-180LHC3E0S9","published":null,"url":"https://www.haier.com/cooling/20260421_289542.shtml","level":"高·参考价和保修范围","fact":"参考 899，整机 1 年，主要零部件自身损坏需换件 3 年，超保付费维修后同一元件 12 个月。不能推为任何旧机在保。"},
+    {"source":"深圳政府在线 · 光明区水电宣传","published":"2024-08-21","url":"https://www.sz.gov.cn/cn/xxgk/zfxxgj/gqdt/content/post_11511881.html","level":"高·历史示例","fact":"夏季首档 0.6628 元/度，替换为自家账单边际价。"}
+  ]
+}

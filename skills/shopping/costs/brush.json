@@ -1,0 +1,30 @@
+{
+  "schema":"shopping-cost/1", "model":"supplies", "title":"电动牙刷 · 徕芬一代、i2 与刷头套装",
+  "keywords":["电动牙刷","牙刷","刷头","徕芬","i2","LFTB01","LFTB02","扫振"],
+  "region":"中国大陆", "observed":"2026-12-29", "months":36,
+  "need":"单人基础扫振，原配刷头都能用，补货接受 Pro S。需要过压提醒或无线底座时排除一代。",
+  "assumptions":"同页起价作预算，非指定 ABS 现货价。按 3 个月一支、包邮、无自费维修、不转卖。仅算主机与耗材，充电差未计。加头套装为假设。",
+  "check":"先核一代与 i2 实付差，再核 8 支装系列和含运价。已有可用手柄时另算只补刷头。各核电池保修、原配软硬与实际磨损。",
+  "baseline":"i2",
+  "quote_models":{"i2":["LFTB02_P","徕芬 LFTB02_P"],"wave":["LFTB01-P","徕芬 LFTB01-P"]},
+  "common":{"shipping":0,"initial_life":3,"interval":3,"pack":8,"pack_price":"79.90","packs_per_order":1,"postage":0,"repair":0,"resale":0},
+  "plans":{
+    "i2":{"label":"i2 标配","eligible":true,"price":429,"included":2},
+    "wave":{"label":"一代标配","eligible":true,"price":299,"included":3},
+    "kit":{"label":"假设 i2 四头套装","eligible":null,"price":479,"included":4}
+  },
+  "variants":{
+    "两个月一换":{"common.initial_life":2,"common.interval":2},
+    "一代额外自费维修 150 元":{"wave.repair":150},
+    "已有一代继续用，从今天补头，无库存":{"wave.price":0,"wave.included":0}
+  },
+  "evidence":[
+    {"source":"徕芬扫振机型对比","published":null,"url":"https://www.laifen.net/electric-toothbrush","level":"高·官方起价","fact":"一代 299 起、i2 429 起，普通磁吸与无线定位充电有别。未见选中颜色及库存。"},
+    {"source":"徕芬一代单机页","published":null,"url":"https://www.laifen.net/electric-toothbrush/wave","level":"高·官方起价冲突","fact":"另列 289 起，未核同套装，保留同页口径。"},
+    {"source":"一代规格","published":null,"url":"https://www.laifen.net/electric-toothbrush/wave/specs","level":"高·原厂规格","fact":"ABS LFTB01-P，标配三头，主机两年、电池一年。"},
+    {"source":"i2 规格","published":null,"url":"https://www.laifen.net/electric-toothbrush/i2/specs","level":"高·原厂规格","fact":"ABS LFTB02_P，标配两头、底座，主机两年，电池与底座一年，刷头不保。"},
+    {"source":"i2 功能与脚注 9","published":null,"url":"https://www.laifen.net/electric-toothbrush/i2","level":"高·厂商模拟","fact":"Pro/Max 按每天两次、每次三分钟模拟三个月褪色提醒，实际因人而异。"},
+    {"source":"徕芬精选配件","published":null,"url":"https://www.laifen.net/accessories","level":"高·挂牌","fact":"i2 八支装 79.9 元，网页未列软硬。另一款 99 元未见支数。"},
+    {"source":"新华网企业频道 · 二代替换装","published":"2026-09-09","url":"https://www.xinhuanet.com/enterprise/20260909/18148be2ad1840e0819d1f0dd978115d/c.html","level":"中·企业消息","fact":"八支装 Pro-S 兼容一、二代，未证明本人适用，按整包价而非宣传均价计。"}
+  ]
+}

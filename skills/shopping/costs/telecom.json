@@ -1,0 +1,22 @@
+{
+  "schema":"shopping-cost/1","model":"telecom","title":"宽带与电话卡 · 深圳天威单宽或广电融合",
+  "keywords":["宽带","电话卡","手机卡","话费","流量","融合套餐","天威","上网套餐"],"region":"深圳市，须核楼栋覆盖","observed":"2026-12-29","months":36,
+  "need":"一户一人，下行至少 600M，无上行硬门槛，月用通用 20 GB 和 80 分钟。对电视、彩铃和额外带宽不计价。",
+  "assumptions":"示例已有卡 29 元含 20 GB 和 100 分钟，非报价。单宽按整年预付不退，假设合约到期同价、能免新增装机等费用。融合假设 36 月合约，提前解约费未知。按整月计。",
+  "check":"先用已有卡实付月均（含保号）替换 split.mobile。问同址上行、晚高峰、装机设备、机顶盒限制、优惠到期原价、携号与解约。超量另填合同单价，限速不能按免费。",
+  "baseline":"bundle",
+  "common":{"min_mbps":600,"min_upload":0,"use_gb":20,"use_minutes":80,"install":0,"switch":0,"minutes":100,"upload":null,"gb_price":null,"minutes_price":null},
+  "plans":{
+    "bundle":{"label":"广电慧家 139","eligible":true,"mbps":1000,"mobile":139,"gb":100,"term":36,"renew":139,"period":1,"broadband":0,"broadband_renew":0,"commitment":36,"exit":null},
+    "split":{"label":"天威 600M 年付加已有卡","eligible":true,"mbps":600,"mobile":29,"gb":20,"term":36,"renew":29,"period":12,"broadband":1100,"broadband_renew":1100,"commitment":0,"exit":0}
+  },
+  "variants":{
+    "已有卡每月 59 元":{"split.mobile":59,"split.renew":59},
+    "月用 50 GB":{"common.use_gb":50},
+    "第 13 月退，假定融合另付 300，单宽不退":{"months":13,"bundle.exit":300}
+  },
+  "evidence":[
+    {"source":"天威视讯 · 广电慧家 139","published":null,"url":"https://www.topway.com.cn/familyDetail.html?cat=familyDetail&id=50","level":"高·官方合约月费","fact":"深圳 139 元/月，1000M、100G 通用、100 分钟，含视频彩铃包及直播付费频道。未见合约期限、装机、到期、超量及违约明细。"},
+    {"source":"天威视讯 · 天威 600M 宽带","published":null,"url":"https://www.topway.com.cn/broadPersonal.html?cat=broadPersonal&id=9","level":"高·官网当日正文，办理条件待核","fact":"光猫，新订和续订均 1100 元/年，另提 IP 机顶盒。旧索引显示 1880/1692 有冲突，以同址书面报价为准。"}
+  ]
+}

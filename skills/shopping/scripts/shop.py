@@ -9,6 +9,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from core import market, platforms
+import costs
 from comparison import DEFAULT_MARKETS, WHOLESALE, compare
 from evidence import prepare
 from history import ACTIONS, feedback, task_store, track, view
@@ -45,6 +46,7 @@ def plan(query, city, limit, have, *, include_xianyu=False, include_1688=False, 
 def main():
     cli = argparse.ArgumentParser(description="同款核验、到手价比较和按需跟踪", allow_abbrev=False)
     commands = cli.add_subparsers(dest="command", required=True)
+    costs.register(commands)
     search = commands.add_parser("plan", help="只生成候选检索步骤，不联网")
     search.add_argument("--query", required=True)
     search.add_argument("--include-xianyu", action="store_true", help="在淘宝／天猫和拼多多之外加查闲鱼")
@@ -71,6 +73,9 @@ def main():
             task.add_argument("--all", action="store_true", required=True, help="确认清除该任务全部历史")
     args = cli.parse_args()
     try:
+        if args.command == "cost":
+            print(costs.run(args))
+            return 0
         if args.command == "plan":
             out = plan(args.query, args.city, args.limit, args.have, include_xianyu=args.include_xianyu,
                        include_1688=args.include_1688, overseas=args.overseas, local=args.local)

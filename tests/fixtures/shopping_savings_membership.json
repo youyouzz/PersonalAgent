@@ -1,0 +1,12 @@
+{
+  "schema": "shopping-membership/1",
+  "period": "虚构示例，未来 60 天内同一规格的补货订单",
+  "orders": 6,
+  "baseline": "79.90",
+  "baseline_verified": true,
+  "plans": [
+    {"name": "棉卡", "fee": 20, "price": "74.90", "limit": 4, "verified": true},
+    {"name": "竹卡", "fee": "18.50", "price": "75.90", "limit": 5, "verified": true},
+    {"name": "云卡", "fee": 9, "price": 49, "limit": null, "verified": false}
+  ]
+}

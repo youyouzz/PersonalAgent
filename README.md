@@ -5,7 +5,7 @@
 | 技能 | 任务 | 材料或平台 |
 |---|---|---|
 | [search](skills/search/SKILL.md) | 查公开资料或[找现成技能](skills/search/SKILL.md#寻找现成技能) | 宿主网页、[Wikidata](sources/wikidata/hosts.md)、[Telegram 搜索群](sources/telegram/hosts.md)、[PanSou 网盘搜索](sources/pansou/hosts.md)和既有平台 |
-| [shopping](skills/shopping/SKILL.md) | 核对同款规格、材质和评价，按实际采购量比较含运费的总价，按需记住价格和取舍 | 默认查[淘宝／天猫](sources/taobao/hosts.md)和[拼多多](sources/pinduoduo/hosts.md)。批发加查 [1688](sources/1688/hosts.md)，二手加查[闲鱼](sources/xianyu/hosts.md) |
+| [shopping](skills/shopping/SKILL.md) | 核对同款规格、材质和评价，比较整单支出、会员和平替，按需跟价。[普通人生活成本研究所](skills/shopping/references/cost.md)核算三年总成本和换方案的临界价 | 默认查[淘宝／天猫](sources/taobao/hosts.md)和[拼多多](sources/pinduoduo/hosts.md)。批发加查 [1688](sources/1688/hosts.md)，二手加查[闲鱼](sources/xianyu/hosts.md) |
 | [xhs-rent](skills/xhs-rent/SKILL.md) | 从[片区找小区](skills/xhs-rent/references/communities.md)，再找业主本人出租的线索，跟踪费用，准备[看房和交接](skills/xhs-rent/references/visit.md) | 住建名录和贝壳公开介绍辅助核名。[小红书](sources/xiaohongshu/hosts.md)找帖，明确接受引荐才开启 `--include-referrals` |
 | [social-news](skills/social-news/SKILL.md) | 汇总国内外社媒新闻，合并同源转载，核对新进展和更正。默认看北京时间近 24 小时 | 小红书、知乎、Reddit、X、B 站、YouTube 等可用来源，结合公开网页和原始公告 |
 | [recall](skills/recall/SKILL.md) | 找回旧笔记或收藏，跨主题定位到小节和 CSV 记录 | P-LifeLibrary 实时目录和原文，只读 |
@@ -25,6 +25,7 @@
 
 用助手打开仓库，按 [AGENTS.md](AGENTS.md) 选择技能。可以直接这样说。
 
+- “我准备买这个东西，帮我算算未来三年的总成本，有没有更便宜的方案？”附型号、链接或报价即可。也可以问“搬远两站，每月少付多少房租才值得？”
 - “有没有能批量写入飞书多维表格的现成技能？看看需要哪些权限，先别安装。”
 - “用 social-news 看看国内外社媒过去 24 小时有什么新闻。挑五条，附原始出处，把没核实的单列。”
 - “如果持续降息，我以前怎么考虑退休安排的？只看旧笔记，把假设和做过的决定分开。”
@@ -56,6 +57,10 @@ python3 -B agent.py skill recall --help
 # 查询接口要求，再按本机具备且获准的能力生成步骤
 python3 -B agent.py source taobao describe --action reviews
 python3 -B agent.py source xiaohongshu route --local --action search --have host.browser --query "深圳 二手沙发"
+
+# 查看八类生活成本案例并换成自己的参数。案例含公开报价和明确假设
+python3 -B agent.py skill shopping cost
+python3 -B agent.py skill shopping cost 深圳宽带 --set split.mobile=39
 
 # 用虚构样例离线回放购物比价和租房筛选
 python3 -B agent.py skill shopping compare < tests/fixtures/shopping.json

@@ -96,7 +96,7 @@
       "sources": ["wikidata", "telegram", "pansou", "xiaohongshu", "zhihu", "reddit", "x", "bilibili", "youtube", "taobao", "pinduoduo", "xianyu", "1688"]
     },
     "shopping": {
-      "description": "比较商品、规格与到手价，查看淘宝购物车，跟踪价格和取舍",
+      "description": "比较同款、平替、会员与到手价，算三年总成本、租房通勤和维修换新，查看淘宝购物车，按需跟价",
       "entry": "scripts/shop.py",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],

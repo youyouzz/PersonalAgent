@@ -1,0 +1,40 @@
+{
+  "schema": "shopping-batch/1",
+  "savings": {"need": 2, "baseline": "原选两件", "require_exchange": true, "min_saving": 15},
+  "offers": [
+    {
+      "source": "taobao", "item_id": "900000008002", "sku_id": "910000008002", "stock": 3,
+      "scope": "sku", "observed_at": "2025-04-08T11:05:00+08:00", "condition": "new", "available": true,
+      "match": {"model": "虚构晴山 A02 打底衫", "size": "L 胸围108cm", "version": "黑色长袖 220g", "units": 1},
+      "material": {"via": "label", "value": "棉95% 氨纶5%"},
+      "price": 109, "price_verified": true, "shipping": 4, "discount": 20,
+      "conditions": ["coupon"], "conditions_met": true,
+      "buy": {"id": "原选两件", "verified": true, "packs": 2, "coupon_min": 200, "exchange": 0}
+    },
+    {
+      "source": "pinduoduo", "item_id": "940000008002", "variant": "黑色 L", "mode": "single",
+      "scope": "detail", "observed_at": "2025-04-08T11:08:00+08:00", "condition": "new", "available": true,
+      "match": {"model": "虚构晴山 A02 打底衫", "size": "L 胸围108cm", "version": "黑色长袖 220g", "units": 1},
+      "material": {"via": "parameter", "value": "棉60% 涤纶40%"},
+      "price": 39, "price_verified": true, "shipping": 0,
+      "buy": {"id": "同图不同面料", "verified": false, "packs": 2, "exchange": 10}
+    },
+    {
+      "source": "taobao", "item_id": "900000008003", "sku_id": "910000008003",
+      "scope": "sku", "observed_at": "2025-04-08T11:11:00+08:00", "condition": "new", "available": true,
+      "match": {"model": "虚构浅溪 B06 打底衫", "size": "XL 胸围108cm", "version": "黑色长袖 210g", "units": 1},
+      "material": {"via": "label", "value": "棉95% 氨纶5%"},
+      "price": 68, "price_verified": true, "shipping": 8,
+      "buy": {"id": "换品牌两件", "verified": true, "packs": 2, "exchange": 12,
+              "alternative": "同为黑色长袖，胸围和成分相同，换品牌、尺码标识和克重"}
+    },
+    {
+      "source": "taobao", "item_id": "900000008004", "sku_id": "910000008004",
+      "scope": "sku", "observed_at": "2025-04-08T11:13:00+08:00", "condition": "new", "available": true,
+      "match": {"model": "虚构晴山 A02 打底衫", "size": "L 胸围108cm", "version": "黑色长袖 220g", "units": 1},
+      "material": {"via": "parameter", "value": "棉95% 氨纶5%"},
+      "price": 61, "price_verified": true, "shipping": 0,
+      "buy": {"id": "不支持换码", "verified": true, "packs": 2, "exchange": "none"}
+    }
+  ]
+}

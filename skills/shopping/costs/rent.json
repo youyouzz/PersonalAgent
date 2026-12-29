@@ -1,0 +1,22 @@
+{
+  "schema":"shopping-cost/1","model":"rent","title":"租房 · 搬远两站至少要省多少月租",
+  "keywords":["租房","房租","月租","搬远","通勤","搬家","两站"],"region":"深圳地铁 1 号线，普通车厢示例","observed":"2026-12-29","months":36,
+  "need":"同等居住条件，目的地深大，世界之窗改从侨城东上车，沿 1 号线多两站。先过噪音、出租方、户型和通勤硬门槛。",
+  "assumptions":"据线路里程估普通票，未查实际扣费。租金 5000/4700、每月出勤 22 天、单程 25/33 分钟、搬家 1800 和时间 40 元/小时全是假设。无额外管理费差、违约及双租，可退押金不作成本。",
+  "check":"同一时段实走门到门，分别查两条行程实际扣款、换乘折扣、出勤、搬家全包、退租损失和重叠租金。新增两站不一定涨票价。时间折价由自己定，不能算成现金。",
+  "baseline":"near",
+  "common":{"days":22,"hour_value":40,"fees":0,"penalty":0,"other":0},
+  "plans":{
+    "near":{"label":"原址继续住","eligible":true,"rent":5000,"fare":2,"minutes":25,"move":0},
+    "far":{"label":"搬远两站","eligible":true,"rent":4700,"fare":3,"minutes":33,"move":1800}
+  },
+  "variants":{
+    "两条线路单程同价 2 元":{"far.fare":2,"near.fare":2},
+    "只住一年":{"months":12},
+    "每月到岗 12 天":{"common.days":12}
+  },
+  "evidence":[
+    {"source":"深圳市交通运输局 · 深圳地铁票价如何计费","published":"2022-01-25","url":"https://jtys.sz.gov.cn/zwgk/ztzl/ggqsydw/jt/dt/ywxx/cczy/content/post_9539460.html","level":"高·计价规则","fact":"首 4 公里 2 元，4 至 12 公里每增加 4 公里加 1 元，跨档才加钱。"},
+    {"source":"Shenzhen Metro Line 1 站表","published":null,"url":"https://en.wikipedia.org/wiki/Line_1_(Shenzhen_Metro)","level":"中低·二手里程，仅测算","fact":"侨城东 14.64、华侨城 15.90、世界之窗 17.07、深大 20.43 km。相减约 5.79 对 3.36 km，估 3 对 2 元，非实测路线与票价。"}
+  ]
+}

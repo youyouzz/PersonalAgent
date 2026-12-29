@@ -1,0 +1,27 @@
+{
+  "schema":"shopping-cost/1","model":"supplies","title":"空气净化器 · 小米 2 原厂与兼容滤芯",
+  "keywords":["空气净化","净化器","滤芯","思博润"],"region":"中国大陆，深圳电价示例","observed":"2026-12-29","months":36,
+  "need":"已有小米空气净化器 2，今天需要换芯，无库存。只比较相同颗粒物净化需求。",
+  "assumptions":"2019 年样品价格回放，假定包邮、每枚 6 个月、每天 24 小时均按 4.8W，深圳历史首档电价示例。旧机继续用，无修理及转卖。兼容等效未证实。",
+  "check":"先看当前滤芯提示与同型号原厂价。兼容须再核密封、识别、阻力、有效寿命和独立性能证据。不能用短时颗粒测试推断除醛。新机另填主机价和随附芯。",
+  "baseline":"official",
+  "quote_models":{"official":["小米空气净化器 2"],"compatible":["小米空气净化器 2"]},
+  "common":{"price":0,"shipping":0,"included":0,"initial_life":6,"interval":6,"pack":1,"packs_per_order":1,"postage":0,"watts":"4.8","hours":24,"tariff":"0.6628","repair":0,"resale":0},
+  "plans":{
+    "official":{"label":"小米原厂旧样品","eligible":true,"pack_price":149},
+    "compatible":{"label":"思博润旧样品","eligible":null,"pack_price":89}
+  },
+  "variants":{
+    "兼容仅撑三个月":{"compatible.interval":3},
+    "两边都已有一枚可用六个月的原装芯":{"common.included":1},
+    "实际均功耗 15 W":{"common.watts":15}
+  },
+  "evidence":[
+    {"source":"小米空气净化器 2 脚注 6","published":null,"url":"https://www.mi.com/air2","level":"高·厂商工况","fact":"自动 1 档 4.8 W，非家庭平均功率。"},
+    {"source":"小米 2 规格","published":null,"url":"https://www.mi.com/air2/specs","level":"高·规格","fact":"随附滤芯，颗粒物 CADR 310 m³/h，参考面积 21–37 ㎡。"},
+    {"source":"小米滤芯适配说明","published":null,"url":"https://cdn.cnbj1.fds.api.mi-img.com/ics-resources/articles/5f1fce27c3575b3e577c315c.html","level":"高·原厂范围","fact":"2 代可用标准版、抗菌抗病毒版、除甲醛增强版 S1，不能据此认证第三方。"},
+    {"source":"小米全球支持 FAQ","published":null,"url":"https://www.mi.com/global/support/article/KA-06874/","level":"中·全球通用","fact":"环境差约 3–6 个月，较好约 6–12 个月，非特定样品寿命。"},
+    {"source":"安兔兔 · 五款小米空气净化器滤芯测试","published":"2019-12-11","url":"https://www.antutu.com/doc/120172","level":"中·历史价格及短测试，长期等效低","fact":"小米 2 原装 149、思博润 89。约 14 ㎡烟雾、最大档、起点不同，两样品 24 分钟内达文中阈值，未测寿命或现售批次。"},
+    {"source":"深圳政府在线 · 光明区水电宣传","published":"2024-08-21","url":"https://www.sz.gov.cn/cn/xxgk/zfxxgj/gqdt/content/post_11511881.html","level":"高·历史示例","fact":"深圳夏季一档 0.6628 元/度，按个人当前边际电价替换。"}
+  ]
+}

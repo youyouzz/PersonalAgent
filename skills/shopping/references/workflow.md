@@ -8,6 +8,8 @@
 
 ```sh
 python3 -B ../../agent.py source taobao doctor
+python3 -B ../../agent.py source taobao describe --action sku
+python3 -B ../../agent.py source pinduoduo describe --action detail
 python3 -B scripts/shop.py plan --local --query '示例 A 四件套' --have opencli --have host.browser
 python3 -B ../../agent.py source taobao route --local --action sku --target 900000000001 --have host.browser
 ```
@@ -48,9 +50,13 @@ JSON
 - **1688 批发**另填订单条件，例如 `"unit":"个","moq":2,"quantity":100,"tiers":{"2":"15.80","100":"13.50"},"price":"13.50","tax":0`。`price` 是所选规格在这个采购量下每个计价单位的单价，`quantity` 是按计价单位计的整数，`match.units` 写每个计价单位含几件。`tiers` 照抄页面阶梯，`tax` 确认无需另付才填 0。缺规格、单位、起批量、采购量或税费，采购量低于起批量，单价与所在阶梯不符，或起批量与阶梯首档不一致时都进 `pending`。需要的数量达不到起批量时，另起一行按起批量核算最低采购支出。
 - 1688 的 `total` 为单价 × 采购量 + 运费 + 税费 − 优惠，`unit_total` 是均摊到每个计价单位并四舍五入的参考值。它只与同一 `match`、采购量和计价单位的 1688 报价同组排序，不与零售单件比较。混批时把同价规格合成一行并在 `variant` 写明组合，单价不同的规格分行核算，各自都要满足起批量。单价不足 1 分时无法换算，改用页面的整包计价单位或暂不比较。供应商名称、图片、贴牌和工厂标签都不能证明同厂同款。
 
-## 3. 仅在用户要求时保存
+## 3. 按需求核算实际支出
 
-将上面同一份 JSON 通过标准输入交给 `python3 -B scripts/shop.py track --task bedding --run day1`。下次先用 `python3 -B scripts/shop.py view --task bedding`。在复查当天用新的轮次再传入已核实报价。允许用 `--profile` 区分本机个人空间。
+需要比较整单、凑单、开卡或换码成本时，继续走[省钱流程](savings.md)。在核实过的报价上补充本次需求，独立运行 `python3 -B scripts/savings.py`。它复用比价校验，支持同一 SKU 分开核算不同优惠条件。会员回本也从该脚本输入。这个脚本没有 `agent.py skill shopping` 子命令，不会写进跟价记录。
+
+## 4. 仅在用户要求时保存
+
+只传第 2 节按原计价单位核实过的报价，用标准输入交给 `python3 -B scripts/shop.py track --task bedding --run day1`。不要直接传省钱核算的输入或报告，跟价不含额外会费、凑单或换码支出，也不会按 `buy.packs` 换算数量。下次先用 `python3 -B scripts/shop.py view --task bedding`。在复查当天用新的轮次再传入已核实报价。允许用 `--profile` 区分本机个人空间。
 
 任务默认放在 `~/.local/share/personal-agent/<profile>/shopping/`，可用 `PERSONAL_AGENT_HOME` 指向绝对路径。跟价只保存商品标识、规格摘要指纹、成色、优惠条件类别、观察时间、到手价和轮次代号。按商品、规格、成色和优惠条件分别比较历史，不混合会员价与普通价。1688 还按采购量和计价单位分开记，`key` 末尾的 `x100个` 表示按 100 个核算。没有可用报价时不写入。只在用户明确要求清除整项记录时执行 `python3 -B scripts/shop.py forget --task bedding --all`。
 

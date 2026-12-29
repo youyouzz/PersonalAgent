@@ -1,0 +1,27 @@
+{
+  "schema":"shopping-cost/1","model":"phone","title":"手机 · 新机用五年还是二手旗舰用两年",
+  "keywords":["手机","新机","二手旗舰","iPhone","换机"],"region":"中国大陆，二手样本限昆明自提","observed":"2026-12-29","months":36,
+  "need":"同样需要一台可用的国行 256GB iPhone。接受镜头、刷新率、成色和保修差异，按整台买入，周期末或比较期末卖出。",
+  "assumptions":"新机按官网起价，二手为单台快照。后续买同价同状态的同档机纯假设。二手每台首月换电池 809，新机第 37 月维修 700 为假设。运费零，所有残值都是压力测试，非回收承诺。",
+  "check":"先验激活锁、部件、摄像头、电池和退换条件。按相应月龄的净回收、维修实价复算。若已用旧机抵扣购价，不再计该笔回收。改期缺残值就补对应 resale_月龄。",
+  "baseline":"new",
+  "quote_models":{"new":["iPhone 17e 256GB","Apple iPhone 17e 256GB"]},
+  "common":{"shipping":0},
+  "plans":{
+    "new":{"label":"新 iPhone 17e 256GB","eligible":true,"price":5299,"life":60,"repeat":5299,"service_month":37,"service":700,"resale":600,"resale_12":3000,"resale_24":2100,"resale_36":1500,"resale_48":950},
+    "used":{"label":"二手 15 Pro 256GB 档","eligible":true,"price":3700,"life":24,"repeat":3700,"service_month":1,"service":809,"resale":1200,"resale_12":2000}
+  },
+  "variants":{
+    "统一看五年":{"months":60},
+    "统一看十年整周期":{"months":120},
+    "每台二手均 3000 且已换合格电池，残值不变":{"used.price":3000,"used.repeat":3000,"used.service":0}
+  },
+  "evidence":[
+    {"source":"Apple 中国大陆购买 iPhone 17e","published":null,"url":"https://www.apple.com.cn/shop/buy-iphone/iphone-17e","level":"高·当前官网标价","fact":"256GB 5299 元起，未扣折抵。"},
+    {"source":"Apple 17e 发布稿","published":"2026-03-02","url":"https://www.apple.com.cn/newsroom/2026/03/apple-introduces-iphone-17e/","level":"高·历史","fact":"发布起价 4499，与采集时在售页不同，未沿用。"},
+    {"source":"小雨商城 · 80421","published":null,"url":"https://www.xy007.cn/quote/p/80421.html","level":"中·单台商家快照","fact":"白钛国行 256GB、商称 95 新、带包装、电池 79%、店保 180 天，自提 3700，非质量问题不退换。非全国价或未来复购保证。"},
+    {"source":"内地服务商 Apple 产品保外维修价格表","published":null,"url":"https://www.sogservice.com.cn/SI/service/baojia_2.html","level":"中·参考","fact":"15 Pro 电池 809 元，服务费 0，不覆盖 17e，实际以检测、门店为准。"},
+    {"source":"Apple 二手 iPhone 检查清单","published":"2026-03-23","url":"https://support.apple.com/zh-cn/104999","level":"高·验机","fact":"查激活锁、部件维修历史、电池健康及退货政策。"},
+    {"source":"Apple 电池服务","published":null,"url":"https://support.apple.com/zh-cn/iphone/repair/battery-replacement","level":"高·保修","fact":"正常损耗不在有限保修内，低于 80% 免费换需符合 AppleCare 条件。"}
+  ]
+}
