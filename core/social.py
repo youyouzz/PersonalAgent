@@ -263,9 +263,29 @@ def rows(data, label):
     return data
 
 
-def search_material(data):
-    """Rows and the truncated flag of pasted, web-search or browser search results."""
-    return content.material(data, "search")
+def search_material(data, resolve, limit, *, titled, clean_excerpt=None):
+    """Normalize a supplied search result once per canonical post, in input order."""
+    rows, truncated = content.material(data, "search")
+    posts, missing = {}, []
+    for row in rows:
+        if len(posts) >= limit:
+            break
+        try:
+            ref = resolve(row.get("url"))
+        except ValueError:
+            add(missing, "original_url")
+            continue
+        key = ref["key"]
+        if key in posts:
+            continue
+        text = row.get("excerpt")
+        if clean_excerpt and isinstance(text, str):
+            text = clean_excerpt(text)
+        posts[key] = item(ref["url"], "summary", key, title=title(row.get("title")) if titled else None,
+                          excerpt=summary(text), date=day(row.get("date")))
+    if truncated:
+        add(missing, "results")
+    return list(posts.values()), missing
 
 
 def read_material(data, target, resolve, limit, *, titled):
@@ -275,19 +295,7 @@ def read_material(data, target, resolve, limit, *, titled):
     and anything not listed is reported missing. `unread` lists media or links that were seen but
     not opened. Excerpts are strings (post text) or {"part", "text", "depth", "origin", "date"}.
     """
-    if not isinstance(data, dict):
-        raise ValueError("read 需要宿主浏览器或用户交回的材料对象")
-    extra = sorted(set(map(str, data)) - set(_READ_KEYS))
-    if extra:
-        raise ValueError("read 材料只接受 " + "、".join(_READ_KEYS) + "，多余字段 " + ", ".join(extra))
-    if "url" not in data:
-        raise ValueError("read 材料须写明实际打开的页面地址 url")
-    page = resolve(data["url"])
-    if page["key"] != target["key"]:
-        raise ValueError("实际打开的页面与目标不一致，不能当作已核对原文")
-    for name in ("title", "date"):
-        if data.get(name) is not None and not isinstance(data[name], str):
-            raise ValueError(name + " 须为字符串或 null")
+    page = content.checked_page(target, data, resolve, _READ_KEYS)
     lists = {}
     for name, allowed in (("excerpts", None), ("read", READ_PARTS), ("unread", UNREAD_PARTS)):
         value = data.get(name, [])

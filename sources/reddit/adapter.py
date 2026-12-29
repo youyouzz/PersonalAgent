@@ -170,23 +170,7 @@ def parse(action, params, data, via):
         return _search_rows(p, rows) if action == "search" else _read_rows(p, rows)
     if action == "read":
         return social.read_material(data, p["target"], post_url, p["limit"], titled=True)
-    rows, truncated = social.search_material(data)
-    items, missing, seen = [], [], set()
-    for row in rows:
-        if len(items) >= p["limit"]:
-            break
-        try:
-            ref = post_url(row.get("url"))
-        except ValueError:
-            social.add(missing, "original_url")
-            continue
-        if ref["key"] not in seen:
-            seen.add(ref["key"])
-            items.append(social.item(ref["url"], "summary", ref["key"], title=social.title(row.get("title")),
-                                     excerpt=social.summary(row.get("excerpt")), date=social.day(row.get("date"))))
-    if truncated:
-        social.add(missing, "results")
-    return items, missing
+    return social.search_material(data, post_url, p["limit"], titled=True)
 
 
 def _search_rows(p, rows):

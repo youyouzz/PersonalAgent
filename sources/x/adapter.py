@@ -169,26 +169,11 @@ def parse(action, params, data, via):
     if action == "read":
         # X posts have no title. A title handed back is dropped, since it usually names the author.
         return social.read_material(data, p["target"], status_url, p["limit"], titled=False)
-    rows, truncated = social.search_material(data)
-    items, missing, seen = [], [], set()
-    for row in rows:
-        if len(items) >= p["limit"]:
-            break
-        try:
-            ref = status_url(row.get("url"))
-        except ValueError:
-            social.add(missing, "original_url")
-            continue
-        text = row.get("excerpt")
-        if isinstance(text, str):
-            text = _TAIL.sub("", _BYLINE.sub("", text.strip()))
-        if ref["key"] not in seen:
-            seen.add(ref["key"])
-            items.append(social.item(ref["url"], "summary", ref["key"], excerpt=social.summary(text),
-                                     date=social.day(row.get("date"))))
-    if truncated:
-        social.add(missing, "results")
-    return items, missing
+    return social.search_material(data, status_url, p["limit"], titled=False, clean_excerpt=_strip_byline)
+
+
+def _strip_byline(text):
+    return _TAIL.sub("", _BYLINE.sub("", text.strip()))
 
 
 def _quoted(row):

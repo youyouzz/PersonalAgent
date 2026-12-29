@@ -1,0 +1,3 @@
+interface:
+  display_name: "项目总管"
+  short_description: "按名称或用途定位仓库和目录，汇总跨项目进度、决策和个人跟进"

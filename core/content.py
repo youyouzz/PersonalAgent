@@ -88,13 +88,13 @@ def material(data, action):
     return rows, truncated
 
 
-def read_page(target, data, resolve, day_of):
+def checked_page(target, data, resolve, fields):
+    """Validate the material and confirm the opened page matches the requested target."""
     if not isinstance(data, dict):
-        raise ValueError("read 需要宿主浏览器交回的材料对象")
-    extra = sorted(set(map(str, data)) - set(_READ_FIELDS))
+        raise ValueError("read 材料须为对象")
+    extra = sorted(set(map(str, data)) - set(fields))
     if extra:
-        raise ValueError("read 材料只接受 url、title、date、excerpts、truncated，多余字段 "
-                         + ", ".join(extra))
+        raise ValueError("read 材料只接受 " + "、".join(fields) + "，多余字段 " + ", ".join(extra))
     if "url" not in data:
         raise ValueError("read 材料须写明实际打开的页面地址 url")
     page = resolve(data["url"])
@@ -103,6 +103,11 @@ def read_page(target, data, resolve, day_of):
     for name in ("title", "date"):
         if data.get(name) is not None and not isinstance(data[name], str):
             raise ValueError(name + " 须为字符串或 null")
+    return page
+
+
+def read_page(target, data, resolve, day_of):
+    page = checked_page(target, data, resolve, _READ_FIELDS)
     excerpts, truncated = data.get("excerpts", []), data.get("truncated", False)
     if not isinstance(excerpts, list) or len(excerpts) > MAX_EXCERPTS or type(truncated) is not bool:
         raise ValueError(f"excerpts 须为至多 {MAX_EXCERPTS} 条的数组，truncated 须为布尔值")
