@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "skills/shopping/scripts")]
-from core import platforms, video
+from core import preflight, platforms, video
 from core.catalog import load
 from comparison import compare
 from evidence import prepare
@@ -33,8 +33,8 @@ class LocalCliTest(unittest.TestCase):
         return json.loads(proc.stdout)
 
     def test_every_description_has_offline_checks(self):
-        with patch.object(platforms.shutil, "which", return_value=None), \
-                patch.object(platforms.subprocess, "run", side_effect=AssertionError("tool ran")):
+        with patch.object(preflight.shutil, "which", return_value=None), \
+                patch.object(subprocess, "run", side_effect=AssertionError("tool ran")):
             for source, spec in load()["sources"].items():
                 for action in spec["actions"]:
                     with self.subTest(source=source, action=action):
@@ -71,8 +71,8 @@ class LocalCliTest(unittest.TestCase):
     def test_xhs_note_and_comments_are_independent(self):
         options = dict(url=SIGNED, need=["body", "author_replies"], local=True)
         tools = ["opencli", "host.browser"]
-        with patch.object(platforms.shutil, "which", return_value="/fake"), \
-                patch.object(platforms, "_opencli_reads", return_value=["note"]):
+        with patch.object(preflight.shutil, "which", return_value="/fake"), \
+                patch.object(preflight, "_opencli_reads", return_value=["note"]):
             result = xhs_tools.route("read", tools, **options)
             self.assertEqual([(s["via"], s["parts"]) for s in result["steps"]],
                              [("opencli", ["body"]), ("host.browser", ["author_replies"])])

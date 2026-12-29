@@ -10,11 +10,13 @@ connection. See hosts.md next to this file.
 """
 
 import re
+from urllib.parse import parse_qs, urlsplit
 
 from core import content, video
 from sources.bilibili import captions
 
 SOURCE = "bilibili"
+CITATION_TRACKING = {"vd_source", "spm_id_from", "share_source", "share_medium", "share_session_id"}
 ACTIONS = video.ACTIONS
 SCOPE = video.SCOPE
 REQUIRES_MEDIA_BLOCK = ("opencli",)
@@ -69,6 +71,14 @@ def resolve(value):
     return {"id": bvid, "part": part,
             "url": f"https://www.bilibili.com/video/{bvid}/" + (f"?p={part}" if part > 1 else ""),
             "key": f"bilibili:{bvid}" + (f":p{part}" if part > 1 else "")}
+
+
+def citation_url(url, *, require_identity=False):
+    parts = urlsplit(url)
+    if parts.hostname in _HOSTS and _PAGE.fullmatch(parts.path):
+        if require_identity and parse_qs(parts.query, keep_blank_values=True).keys() - {"p", "t"}:
+            raise ValueError("无法确定 B 站视频或分 P")
+        return resolve(url)["url"]
 
 
 def routes(action, params):

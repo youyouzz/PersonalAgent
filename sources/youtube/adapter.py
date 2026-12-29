@@ -1,6 +1,7 @@
 """YouTube title search and existing captions. Never route through a playback command."""
 
 import re
+from urllib.parse import parse_qs, urlsplit
 
 from core import content, opencli_text, video
 from sources.youtube import captions
@@ -62,6 +63,17 @@ def resolve(value):
             raise ValueError("只接受 YouTube 视频链接（watch、youtu.be、shorts、live）或 11 位视频 ID，"
                              "不接受频道、播放列表、搜索页和其他站点")
     return {"id": ident, "url": "https://www.youtube.com/watch?v=" + ident, "key": "youtube:" + ident}
+
+
+def citation_url(url, *, require_identity=False):
+    parts = urlsplit(url)
+    watch = parts.path in ("/watch", "/watch/")
+    if ((parts.hostname == "youtu.be" and _SHORT.fullmatch(parts.path)) or
+            (parts.hostname in _HOSTS and (watch or _PATH.fullmatch(parts.path)))):
+        known = {"si", "t", "start", "list", "index", "pp", "feature"} | ({"v"} if watch else set())
+        if require_identity and parse_qs(parts.query, keep_blank_values=True).keys() - known:
+            raise ValueError("无法确定 YouTube 视频")
+        return resolve(url)["url"]
 
 
 def routes(action, params):

@@ -46,6 +46,9 @@ python3 -B agent.py list --brief
 # 查看完整 JSON 目录，包含平台动作、技能依赖和指南路径
 python3 -B agent.py list
 
+# 离线检查所有登记项、适配器说明和技能依赖
+python3 -B agent.py doctor
+
 # 只显示技能说明，不会启动模型、访问网页或写入笔记
 python3 -B agent.py skill social-news
 python3 -B agent.py skill recall --help
@@ -87,6 +90,8 @@ fi
 
 新回执在 `source-result/1` 中增加 `coverage`。`returned` 只数整理后保留的条目，读帖时数摘录，视频数字幕段。`limit` 仅在上限和条目单位一致时给出。`missing` 仍说明哪些部分没核实。旧回执缺少 `coverage` 时，读取范围未知。
 
+小红书用 `requested_parts` 和 `covered_parts` 分别记录请求和实际核实的部分。未要求读取作者回复时，不能断言作者没有回复。PanSou 补查受阻时会保留首查取得的链接，`status` 为 `partial`，`attempts` 记录两次结果。应同时检查 `error.code`，遇到受阻码就停止本轮同一来源的自动读取。
+
 例如淘宝 OpenCLI 返回 3 条评价、请求上限为 20 时，会得到以下范围信息。结合 `missing` 中的 `negative_reviews` 和 `followups`，可以报告“只读了第一页的 3 条评价，未单独核查差评和追评”。
 
 ```json
@@ -106,9 +111,9 @@ fi
 
 | 目录或文件 | 用途 |
 |---|---|
-| [agent.py](agent.py) 和 [catalog.json](catalog.json) | 统一命令入口，登记平台动作、个人知识库、技能和指南 |
-| [core/](core/) | [通用平台入口](core/platforms.py)、[回执校验与观察编号](core/receipts.py)、[个人工作区](core/workspace.py)、[知识库读取与索引](core/library.py)、[目录校验](core/catalog.py) |
-| [sources/](sources/) | 每个平台维护自己的读取动作、许可名单、ID 解析和回执格式。小红书暂有独立入口，见[小红书接入](sources/xiaohongshu/hosts.md) |
+| [agent.py](agent.py) 和 [catalog.json](catalog.json) | 统一命令入口，登记来源、个人知识库、技能、依赖和指南 |
+| [core/](core/) | [平台入口](core/platforms.py)、[适配器协议](core/adapters.py)、[路由](core/routing.py)、[本机预检](core/preflight.py)、[执行](core/execution.py)、[错误分类](core/errors.py)、[回执](core/receipts.py)、[工作区](core/workspace.py)、[知识库](core/library.py)和[目录校验](core/catalog.py) |
+| [sources/](sources/) | 每个平台维护自己的读取动作、许可名单、ID 解析和回执格式。[小红书](sources/xiaohongshu/hosts.md)通过适配器接入公共接口，保留独立的多路径命令 |
 | [skills/](skills/) | 每项任务维护一套判断规则和操作说明。见[购物比价](skills/shopping/references/workflow.md)、[租房跟踪](skills/xhs-rent/references/workflow.md)和[租房试跑示例](skills/xhs-rent/references/example.md) |
 | [tests/](tests/) | 离线回归、[测试样例](tests/fixtures/)和[直签多轮回放](tests/scenarios/xhs-rent/README.md) |
 
@@ -118,7 +123,9 @@ fi
 
 在仓库根目录用 `python3 -B agent.py skill <技能名> …` 查看指令型技能或运行技能脚本，用 `python3 -B agent.py source <平台名> …` 调用平台工具。技能说明中的相对路径以该技能目录为准。解析分享二维码可选装 Pillow 和 zxing-cpp。直接读取 YouTube 已有字幕可选用 [youtube-transcript-api 1.2.6](https://pypi.org/project/youtube-transcript-api/1.2.6/)，未安装时仍可整理给定字幕。
 
-新增平台时，在 `sources/<平台名>/` 实现只读动作和回执校验，在适配器的 `DESCRIBE` 中声明调用示例与路径限制。固定的首屏或第一页范围写在 `READ_WINDOWS` 中，供说明和回执共用。使用公共平台入口的适配器在 [core/platforms.py](core/platforms.py) 的 `SOURCES` 登记，再在 [catalog.json](catalog.json) 声明入口、指南和支持的动作。
+新增平台时，只在 [catalog.json](catalog.json) 的 `sources` 登记名称、说明、入口和指南。普通入口为 `adapter.py`。在该模块声明 `ACTIONS` 和 `DESCRIBE`，实现 `routes` 和 `parse`。需要专门校验归属时实现 `validate_receipt`，固定的首屏范围写在 `READ_WINDOWS`。需要按商品或视频标识去重时，登记 `citation_domains` 并实现 `citation_url`。独立命令可参照[小红书适配器](sources/xiaohongshu/adapter.py)实现同一接口。
+
+`list --brief` 只读取目录。普通命令按需校验选中的入口，完整 `list` 和 `doctor` 从适配器生成动作列表并核对技能声明。根目录的 `doctor` 不会访问个人知识库、检查登录或请求平台。检查某个平台本机依赖时用 `source <平台名> doctor`（限提供该子命令的来源）。
 
 新增技能时，在 `skills/<技能名>/` 写 `SKILL.md`，登记所用来源。指令型技能的 `entry` 和 `guide` 都指向这一个文件。需要本地计算时才把 `entry` 指向 Python 脚本，并补充样例。脚本直接导入共用模块，不复制代码或创建链接。
 

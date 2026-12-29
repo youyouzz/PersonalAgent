@@ -13,86 +13,78 @@
     "wikidata": {
       "description": "Wikidata 匿名检索实体、消歧并查询结构化属性与关系",
       "entry": "adapter.py",
-      "guide": "hosts.md",
-      "actions": ["search", "statements"]
+      "guide": "hosts.md"
     },
     "telegram": {
       "description": "收取自己搜索群里快搜和 SOSO 对关键词的回复，去广告去重，匿名读公开帖子",
       "entry": "adapter.py",
-      "guide": "hosts.md",
-      "actions": ["search", "read"]
+      "guide": "hosts.md"
     },
     "pansou": {
       "description": "通过 PanSou 搜公开 Telegram 频道和站点里的夸克、百度、阿里等网盘分享链接，按需检测链接是否有效",
       "entry": "adapter.py",
-      "guide": "hosts.md",
-      "actions": ["search", "check"]
+      "guide": "hosts.md"
     },
     "trip": {
       "description": "携程集团 Trip.com 国际站，只读查询酒店、机票、火车票和租车报价",
       "entry": "adapter.py",
-      "guide": "hosts.md",
-      "actions": ["hotels", "flights", "trains", "cars"]
+      "guide": "hosts.md"
     },
     "xiaohongshu": {
       "description": "小红书站内搜索与读帖，按授权能力选择路径，校验只读调用和来源回执",
       "entry": "xhs_source.py",
-      "guide": "hosts.md",
-      "actions": ["search", "read"]
+      "guide": "hosts.md"
     },
     "taobao": {
+      "citation_domains": ["taobao.com", "tmall.com"],
       "description": "淘宝和天猫商品搜索、详情、具体规格、库存与评价样本，按需只读淘宝购物车",
       "entry": "adapter.py",
-      "guide": "hosts.md",
-      "actions": ["search", "detail", "sku", "reviews", "cart"]
+      "guide": "hosts.md"
     },
     "pinduoduo": {
+      "citation_domains": ["yangkeduo.com"],
       "description": "拼多多首屏搜索，分开核实单买、拼单、优惠、所选规格和评价",
       "entry": "adapter.py",
-      "guide": "hosts.md",
-      "actions": ["search", "detail", "reviews"]
+      "guide": "hosts.md"
     },
     "xianyu": {
+      "citation_domains": ["goofish.com"],
       "description": "闲鱼按城市搜索，核对单件挂牌价、成色与交付信息",
       "entry": "adapter.py",
-      "guide": "hosts.md",
-      "actions": ["search", "detail"]
+      "guide": "hosts.md"
     },
     "1688": {
+      "citation_domains": ["1688.com"],
       "description": "按需查批发商品与详情，核对所选规格、起批量、阶梯价和交付成本",
       "entry": "adapter.py",
-      "guide": "hosts.md",
-      "actions": ["search", "detail"]
+      "guide": "hosts.md"
     },
     "zhihu": {
       "description": "通过知乎官方 CLI 或 MCP 搜索，读取问题下的回答摘要和可访问的原文",
       "entry": "adapter.py",
-      "guide": "hosts.md",
-      "actions": ["search", "answers", "read"]
+      "guide": "hosts.md"
     },
     "reddit": {
       "description": "按关键词查 Reddit 公开讨论，区分帖子原文和评论样本",
       "entry": "adapter.py",
-      "guide": "hosts.md",
-      "actions": ["search", "read"]
+      "guide": "hosts.md"
     },
     "x": {
       "description": "按关键词查 X 公开讨论，核对原帖和转述的出处",
       "entry": "adapter.py",
-      "guide": "hosts.md",
-      "actions": ["search", "read"]
+      "guide": "hosts.md"
     },
     "bilibili": {
+      "citation_domains": ["bilibili.com"],
       "description": "B 站标题检索和已有字幕，区分分 P、字幕类型和时间戳",
       "entry": "adapter.py",
-      "guide": "hosts.md",
-      "actions": ["search", "read"]
+      "guide": "hosts.md"
     },
     "youtube": {
+      "citation_domains": ["youtube.com", "youtu.be"],
       "description": "YouTube 标题检索和已有字幕，按视频编号核对来源和时间戳",
       "entry": "adapter.py",
-      "guide": "hosts.md",
-      "actions": ["search", "read"]
+      "guide": "hosts.md"
     }
   },
   "skills": {

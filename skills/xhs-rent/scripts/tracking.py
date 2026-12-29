@@ -1,14 +1,16 @@
 """Local, explicit tracking. Recompute the view from evidence and user actions."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime
 import re
 
 from batches import coverage_report
 from core.receipts import fingerprint
-from rental import DEFAULT, FACTS, iso_day, normalize, short_text, summarize
+from rental import DEFAULT, FACTS, iso_day, observed_day, short_text, summarize
 
 EVENT = "rent-event/1"
-RULES = "xhs-rent/1"
+RULES = "xhs-rent/2"
+# A persisted rule name always selects the evaluator used for that historical judgment.
+RULE_VERSIONS = {"xhs-rent/1": {"legacy": True}, "xhs-rent/2": {"legacy": False}}
 ACTIONS = ("contacted", "scheduled", "viewed", "rejected", "restore")
 RELATIONS = ("same", "different", "clear")
 DEFAULTS = {"community": DEFAULT, "budget": None, "layout": None, "move_in": None, "days": 30,
@@ -85,8 +87,7 @@ def _rows(events):
 def _observed_day(event, row):
     if not row["observed_at"]:
         return event["day"]
-    observed = datetime.fromisoformat(row["observed_at"])
-    return observed.astimezone(timezone(timedelta(hours=8))).date().isoformat()
+    return observed_day(datetime.fromisoformat(row["observed_at"]))
 
 
 def _actions(events):
@@ -145,26 +146,38 @@ def _delta(old, new):
     return changes
 
 
+def unique_rows(rows):
+    by_id = {fingerprint(r): r for r in rows}
+    return [by_id[k] for k in sorted(by_id)]
+
+
+def project_run(previous, rows, coverage, saved, today, run, rules):
+    """Construct and verify a snapshot without applying today's policy to historical facts."""
+    if rules not in RULE_VERSIONS:
+        raise ValueError("不支持此租房判断规则版本")
+    after = summarize(previous + rows, **criteria(saved, today), **RULE_VERSIONS[rules])
+    decisions = {k: [v["group"], v["reasons"]] for k, v in after.items()}
+    event = _event("run", today, run=_valid_run(run), rules=rules, criteria=saved,
+                   rows=rows, coverage=coverage, decisions=decisions)
+    return event, after
+
+
 def track(events, rows, coverage, options, today, run):
     """Return the updated event log and a delta. Transport order cannot decide the price."""
     prior = _last(events)
     old_criteria = stored(prior["criteria"]) if prior else None
     saved = conditions({**(old_criteria or {}), **options})
-    # Remove duplicate observations within a run. related labels are scoped to this batch.
-    unique = {fingerprint(r): r for r in rows}
-    rows = [unique[k] for k in sorted(unique)]
-    event = _event("run", today, run=_valid_run(run), rules=RULES, criteria=saved,
-                   rows=rows, coverage=coverage)
+    rows = unique_rows(rows)
     for old in events:
         if old["type"] == "run" and old["run"] == run:
             if (old["rows"] != rows or old["coverage"] != coverage or
-                    any(stored(old["criteria"])[k] != v for k, v in options.items())):
+                    any(stored(old["criteria"])[k] != saved[k] for k in options)):
                 raise ValueError("轮次 ID 已用于不同材料或条件，请换一个 ID")
             return events, {"轮次": run, "重复导入": True, "变化": []}
     previous = _rows(events)
     params = criteria(saved, today)
     before = summarize(previous, **params)
-    after = summarize(previous + rows, **params)
+    event, after = project_run(previous, rows, coverage, saved, today, run, RULES)
     changed_filters = prior is not None and saved != old_criteria
     baseline = summarize(previous, **criteria(old_criteria, today)) if changed_filters else before
     last_view = (summarize(previous, **criteria(old_criteria, date.fromisoformat(prior["day"])))
@@ -184,8 +197,6 @@ def track(events, rows, coverage, options, today, run):
             withheld.append(ident)
             continue
         changes.append({"id": ident, "变化": delta, "本轮见到": ident in seen, **item})
-    # Record why the original run reached its conclusion, even if the rule version changes.
-    event["decisions"] = {k: [v["group"], v["reasons"]] for k, v in after.items()}
     return events + [event], {"轮次": run, "条件": saved, "覆盖": coverage_report(rows, coverage),
                               "条件调整": {k: [old_criteria[k], v] for k, v in saved.items()
                                         if changed_filters and old_criteria[k] != v},
@@ -203,9 +214,16 @@ def view(events, today, *, note=None):
     links = _decorate(decisions, events)
     if note is not None and _id(note) not in decisions:
         raise ValueError("该笔记不在此任务中")
+    coverage = coverage_report(latest["rows"], latest["coverage"])
+    if not latest["rows"] and not latest["coverage"]:
+        # A criteria-only snapshot may also be the result of an erasure.
+        coverage["说明"] = "上轮未保留材料或读取回执，无法核对搜索范围"
+    elif not latest["rows"] and all(c["status"] == "empty" for c in latest["coverage"]) and any(
+            c["action"] == "search" for c in latest["coverage"]):
+        coverage["说明"] = "留存的搜索回执显示零条匹配，无法确认整轮结果"
     output = {"说明": "离线回放，未联网核实当前状态", "最近轮次": latest["run"],
               "最近记录日": latest["day"], "条件": saved,
-              "上轮覆盖": coverage_report(latest["rows"], latest["coverage"]),
+              "上轮覆盖": coverage,
               "候选": {}, "用户排除": {}, "关联": links}
     for ident, decision in decisions.items():
         if note and note != ident:
@@ -219,7 +237,8 @@ def view(events, today, *, note=None):
         output.setdefault(bucket, {})[ident] = decision
         if note:
             output["观察"] = {fingerprint(r): r for _, r in sightings}
-            output["历史"] = [{"轮次": e["run"], "日期": e["day"], "判断": e["decisions"][ident],
+            output["历史"] = [{"轮次": e["run"], "日期": e["day"], "规则版本": e["rules"],
+                             "判断": e["decisions"][ident],
                              "引用": [fingerprint(r) for r in e["rows"] if r["id"] == ident]}
                             for e in events if ident in e.get("decisions", {})]
             output["跟进"] = [e for e in events if e.get("note") == ident]
@@ -247,11 +266,11 @@ def link(events, today, a, b, relation):
 
 def remove(events, *, note=None, before=None):
     """Purge all traces of an object, including projections and cross-references."""
+    active = set()
     if note is not None:
         forgotten = {_id(note)}
     elif before is not None:
         # Expire objects by their last activity, retaining the full context for active ones.
-        active = set()
         for e in events:
             active.update(r["id"] for r in e.get("rows", []) if _observed_day(e, r) >= before)
             if e["day"] >= before:
@@ -267,12 +286,14 @@ def remove(events, *, note=None, before=None):
                 kept.append(e)
             continue
         rows = [r for r in e["rows"] if r["id"] not in forgotten]
-        if not rows and not known and before and e["day"] < before:
-            continue
+        expired = before is not None and e["day"] < before
         refs = {fingerprint(r) for r in rows}
         coverage = []
         for entry in e["coverage"]:
-            if entry["target"] in forgotten:
+            # A failed or skipped read can leave a target with no observation.
+            # It expires with the round and cannot extend a note's lifetime.
+            target = entry["target"]
+            if target in forgotten or (expired and target and target not in active):
                 continue
             remaining = [k for k in entry["refs"] if k in refs]
             if remaining or not entry["refs"]:
@@ -280,10 +301,12 @@ def remove(events, *, note=None, before=None):
                 if len(remaining) != len(entry["refs"]):
                     kept_entry.pop("range", None)  # The original count no longer describes the retained sample.
                 coverage.append(kept_entry)
-        # A round may have changed the task budget even if its last note was just erased.
-        # Preserve that change for other notes without keeping the erased note's references.
-        if not rows and not coverage and not known and e["rows"]:
+        # Expire only a leading sequence of inactive rounds. Later writes can
+        # have earlier dates, yet still supersede every retained filter snapshot.
+        if expired and not rows and not kept and not any(c["target"] for c in coverage):
             continue
+        # Each run carries an independent snapshot of the user's filters. Erasing
+        # its last observation leaves a valid empty run, just like track([]).
         known.update(r["id"] for r in rows)
         decisions = {k: v for k, v in e["decisions"].items() if k in known}
         kept.append({**e, "rows": rows, "coverage": coverage, "decisions": decisions})

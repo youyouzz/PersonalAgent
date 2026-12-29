@@ -10,6 +10,11 @@ from pathlib import Path
 import sys
 import unittest
 
+if __package__:
+    from .cli_case import CliTestCase
+else:
+    from cli_case import CliTestCase
+
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -64,6 +69,13 @@ def valid(data):
     return xs.validate_result(data, now=NOW)
 
 
+def read(*parts):
+    return build({"action": "read", "key": KEY, "need": list(parts), "observed_at": SEEN,
+                  "attempts": [{"via": "host.browser", "result": "ok", "parts": list(parts),
+                                "items": [{"scope": "body", "excerpt": "两房直租"}]
+                                if "body" in parts else []}]})
+
+
 def opencli_search(count):
     rows = [{"rank": i + 1, "title": f"大冲新城花园两房{i}", "author": "房东",
              "url": f"https://www.xiaohongshu.com/search_result/{note(i + 1)}?xsec_token={TOKEN}",
@@ -108,6 +120,10 @@ class NormalizeCoverageTest(unittest.TestCase):
         result = build(dict(search(2, limit=2), truncated=True))
         self.assertEqual(result["coverage"]["stop_reason"], "host_cutoff")
         self.assertEqual((result["status"], result["missing"]), ("partial", ["results"]))
+        self.assertEqual(result["requested_parts"], ["results"])
+        self.assertEqual(result["covered_parts"], [])
+        self.assertEqual(result["attempts"][0]["parts"], [])
+        self.assertEqual(valid(result), result)
         for bad in (dict(search(2), truncated=1), dict(search(2, via="opencli"), truncated=True)):
             with self.assertRaises(ValueError):
                 build(bad)
@@ -139,7 +155,22 @@ class NormalizeCoverageTest(unittest.TestCase):
                         "attempts": [body, replies]})
         self.assertEqual(thread["status"], "partial")
         self.assertIn("author_replies", thread["missing"])
+        self.assertEqual(thread["requested_parts"], list(xs.PARTS["read"]))
+        self.assertEqual(thread["covered_parts"], ["body"])
+        self.assertEqual(thread["attempts"][1]["parts"], [])
         self.assertEqual(thread["coverage"], {"returned": 3, "stop_reason": "unknown"})
+
+    def test_same_excerpt_can_have_different_verified_parts(self):
+        body, both = read("body"), read("author_replies", "body")
+        self.assertEqual(body["items"], both["items"])
+        self.assertEqual(body["coverage"], both["coverage"])
+        for receipt, parts in ((body, ["body"]), (both, ["body", "author_replies"]),
+                               (read("author_replies"), ["author_replies"])):
+            self.assertEqual(receipt["status"], "ok" if "body" in parts else "empty")
+            self.assertEqual(receipt["requested_parts"], parts)
+            self.assertEqual(receipt["covered_parts"], parts)
+            self.assertEqual(receipt["attempts"][0]["parts"], parts)
+            self.assertEqual(valid(receipt), receipt)
 
     def test_terminal_statuses_take_their_own_reason(self):
         empty = build({"action": "search", "query": QUERY, "limit": 20, "observed_at": SEEN,
@@ -153,6 +184,11 @@ class NormalizeCoverageTest(unittest.TestCase):
         skipped = build({"action": "read", "key": KEY,
                          "attempts": [], "error": {"code": "SOURCE_STOPPED"}})
         self.assertEqual(skipped["coverage"], {"returned": 0, "stop_reason": "not_attempted"})
+        self.assertEqual(empty["covered_parts"], ["results"])
+        for receipt in (blocked, failed, skipped):
+            self.assertEqual(receipt["covered_parts"], [])
+            self.assertEqual(receipt["requested_parts"], receipt["missing"])
+            self.assertEqual(valid(receipt), receipt)
 
     def test_page_end_claims_in_material_are_rejected_not_trusted(self):
         for extra in ({"has_more": False}, {"end_of_list": True}, {"stop_reason": "end_of_list"},
@@ -206,7 +242,106 @@ class ValidateCoverageTest(unittest.TestCase):
                   "via": ["host.browser"], "status": "empty",
                   "attempts": [{"via": "host.browser", "result": "empty"}],
                   "items": [], "missing": [], "error": None}
-        self.assertEqual(list(valid(legacy)), list(xs.TOP_KEYS[:-1]))
+        self.assertEqual(valid(legacy), legacy)
+        self.assertEqual(valid(LEGACY_READ), dict(LEGACY_READ, input={"key": KEY}))
+
+    def test_retired_paths_are_exclusive_to_archives_without_part_declarations(self):
+        for reader, via in (("mcp", ["mcp"]), ("agent-reach", ["agent-reach", "opencli"])):
+            with self.subTest(reader=reader):
+                attempt = {"via": reader, "result": "ok"}
+                old = dict(self.read, via=via, attempts=[attempt], status="ok", missing=[])
+                self.assertEqual(xs.validate_archived_result(old, now=NOW), old)
+                self.assertNotIn(reader, xs.VIAS)
+                self.assertNotIn(reader, xs.GROUP)
+                with self.assertRaises(ValueError):
+                    valid(old)
+                with self.assertRaises(ValueError):
+                    build(search(1, via=reader))
+                with self.assertRaises(ValueError):
+                    xt.route("search", [reader], query=QUERY)
+                scoped = dict(read("body"), via=via, attempts=[dict(attempt, parts=["body"])])
+                with self.assertRaises(ValueError):
+                    xs.validate_archived_result(scoped, now=NOW)
+
+    def test_archived_agent_reach_declares_and_shares_its_opencli_backend(self):
+        failed = {"via": "mcp", "result": "failed", "code": "TIMEOUT"}
+        success = {"via": "agent-reach", "result": "ok"}
+        old = dict(self.read, via=["mcp", "agent-reach", "opencli"], status="ok", missing=[],
+                   attempts=[failed, success])
+        self.assertEqual(xs.validate_archived_result(old, now=NOW), old)
+        for invalid in (dict(old, via=["mcp", "agent-reach"]),
+                        dict(old, attempts=[dict(failed, code="NEED_LOGIN", result="blocked"), success]),
+                        dict(old, via=["opencli", "agent-reach"], attempts=[dict(failed, via="opencli"), success]),
+                        dict(old, via=["agent-reach", "opencli"],
+                             attempts=[dict(failed, via="agent-reach"), dict(success, via="opencli")])):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                xs.validate_archived_result(invalid, now=NOW)
+
+    def test_complementary_partial_attempts_and_unknown_historical_coverage(self):
+        first = {"via": "opencli", "result": "partial", "parts": ["body"],
+                 "items": [{"scope": "body", "excerpt": "两房直租"}]}
+        second = {"via": "host.browser", "result": "partial", "parts": ["author_replies"],
+                  "items": [{"scope": "author_reply", "excerpt": "管理费另计"}]}
+        current = build({"action": "read", "key": KEY, "observed_at": SEEN,
+                         "need": ["body", "author_replies"], "attempts": [first, second]})
+        self.assertEqual(valid(current)["status"], "ok")
+        self.assertEqual(current["covered_parts"], ["body", "author_replies"])
+        old = {k: v for k, v in current.items() if k not in xs.PART_FIELDS}
+        old["attempts"] = [{"via": a["via"], "result": "partial"} for a in current["attempts"]]
+        self.assertEqual(xs.validate_archived_result(old, now=NOW), old)
+        # Older normalizers also omitted parts for a single partial read or a partial retry.
+        retry = dict(old, attempts=[{"via": "opencli", "result": "failed", "code": "TIMEOUT"},
+                                    old["attempts"][1]])
+        single = dict(old, attempts=old["attempts"][1:], via=["host.browser"])
+        for receipt in (retry, single):
+            self.assertEqual(xs.validate_archived_result(receipt, now=NOW), receipt)
+            with self.assertRaises(ValueError):
+                valid(receipt)
+            scoped = dict(receipt, requested_parts=current["requested_parts"], covered_parts=current["covered_parts"],
+                          attempts=[dict(a, parts=[] if a.get("code") else current["covered_parts"])
+                                    for a in receipt["attempts"]])
+            for check in (xs.validate_result, xs.validate_archived_result):
+                with self.assertRaises(ValueError):
+                    check(scoped, now=NOW)
+
+    def test_part_claims_require_all_fields_and_match_attempts_and_excerpts(self):
+        receipt = read("body", "author_replies")
+        attempt = receipt["attempts"][0]
+        for field in xs.PART_FIELDS:
+            with self.assertRaises(ValueError):
+                valid({k: v for k, v in receipt.items() if k != field})
+            for bad in (["body", "body"], ["results"], [SIGNED], {"body": True}, None):
+                with self.subTest(field=field, bad=bad), self.assertRaises(ValueError):
+                    valid(dict(receipt, **{field: bad}))
+        for patch in ({"requested_parts": ["body"]}, {"covered_parts": ["body"]},
+                      {"requested_parts": ["body", "author_replies", "images"]},
+                      {"attempts": [dict(attempt, parts=["body"])]},
+                      {"attempts": [dict(attempt, parts=[SIGNED])]},
+                      {"attempts": [{"via": "host.browser", "result": "ok"}]},
+                      {"items": [dict(receipt["items"][0], scope="author_reply")]}):
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                valid(dict(receipt, **patch))
+        with self.assertRaises(ValueError):
+            valid({k: v for k, v in receipt.items() if k not in xs.PART_FIELDS})
+
+    def test_parts_are_checked_against_each_reader_even_in_mixed_attempts(self):
+        for via, part in (("opencli", "author_replies"), ("host.browser", "images"),
+                          ("host.vision", "share_link"), ("opencli", "share_link")):
+            attempt = {"via": via, "result": "ok", "parts": [part]}
+            with self.subTest(via=via, part=part), self.assertRaises(ValueError):
+                build({"action": "read", "key": KEY, "need": [part], "attempts": [attempt]})
+            with self.assertRaises(ValueError):
+                valid(dict(read("author_replies"), requested_parts=[part], covered_parts=[part],
+                           via=["manual", via], attempts=[
+                               {"via": "manual", "result": "partial", "parts": []}, attempt]))
+        with self.assertRaises(ValueError):
+            build({"action": "search", "query": QUERY,
+                   "attempts": [{"via": "opencli", "result": "empty"}]})
+        with self.assertRaises(ValueError):
+            build({"action": "read", "key": KEY, "need": ["images"], "attempts": [
+                {"via": "host.browser", "result": "partial",
+                 "items": [{"scope": "image", "excerpt": "图片文字"}]},
+                {"via": "host.vision", "result": "partial"}]})
 
     def test_rejects_claims_that_the_list_or_note_was_read_to_the_end(self):
         cases = [
@@ -254,8 +389,10 @@ class ValidateCoverageTest(unittest.TestCase):
 
     def test_host_cutoff_needs_a_host_reader(self):
         coverage = {"returned": 3, "stop_reason": "host_cutoff", "limit": 20}
-        self.assertEqual(valid(dict(self.search, coverage=coverage))["coverage"], coverage)
-        cli = build(search(3, via="opencli"))
+        self.assertEqual(valid(build(dict(search(3), truncated=True)))["coverage"], coverage)
+        with self.assertRaises(ValueError):
+            valid(dict(self.search, coverage=coverage))
+        cli = build(search(3, via="opencli", result="partial"))
         with self.assertRaises(ValueError):
             valid(dict(cli, coverage=coverage))
 
@@ -278,6 +415,110 @@ class ValidateCoverageTest(unittest.TestCase):
         tampered["items"][0]["excerpt"] = "联系电话 13800138000"
         with self.assertRaises(ValueError):
             valid(tampered)
+
+
+class PartsTransferTest(CliTestCase):
+    def skill(self, name, *args, data=None, fails=False):
+        return self.command_json(ROOT / "agent.py", "skill", name, *args,
+                                 stdin=json.dumps(data) if data is not None else "",
+                                 expected=None if fails else 0)
+
+    def test_failed_first_path_cannot_complete_a_partial_retry(self):
+        retry = {"via": "host.browser", "result": "ok", "parts": ["body"],
+                 "items": [{"scope": "body", "excerpt": "房源示例"}]}
+        material = {"action": "read", "need": ["body"], "key": KEY, "observed_at": SEEN,
+                    "attempts": [{"via": "opencli", "result": "failed", "code": "TIMEOUT"}, retry]}
+        receipt = build(material)
+        self.assertEqual(valid(receipt)["status"], "ok")
+        draft = self.skill("shopping", "prepare", data=[receipt])
+        self.skill("xhs-rent", "track", "--task", "a", "--run", "a", data=receipt)
+        backup = self.skill("xhs-rent", "export", "--task", "a")
+        for entry in (draft["coverage"][0], backup["events"][0]["coverage"][0], receipt, material):
+            entry["attempts"][-1]["result"] = "partial"
+        for check, value in ((valid, receipt), (build, material)):
+            with self.assertRaises(ValueError):
+                check(value)
+        self.skill("shopping", "compare", data=draft, fails=True)
+        self.skill("xhs-rent", "import", "--task", "invalid", data=backup, fails=True)
+
+    def test_invalid_part_diagnostics_never_echo_signed_links(self):
+        for field in (*xs.PART_FIELDS, "attempts.parts"):
+            receipt = read("body")
+            if field == "attempts.parts":
+                receipt["attempts"][0]["parts"] = [SIGNED]
+            else:
+                receipt[field] = [SIGNED]
+            with self.subTest(field=field):
+                error = self.command_json(ROOT / "agent.py", "source", "xiaohongshu", "validate",
+                                          stdin=json.dumps(receipt), expected=None)
+                self.assertIn(field, error)
+                self.assertIn("body", error)
+                for forbidden in (TOKEN, "xsec_token", NOTE):
+                    self.assertNotIn(forbidden, error)
+
+    def test_shopping_revalidates_each_attempt_against_its_own_excerpts(self):
+        draft = self.skill("shopping", "prepare", data=[read("body"), read("author_replies")])
+        self.assertEqual([c["reading_refs"] for c in draft["coverage"]], [[0], []])
+        for index in (0, 1):
+            partial = copy.deepcopy(draft)
+            partial["coverage"][index]["attempts"][0]["result"] = "partial"
+            self.skill("shopping", "compare", data=partial, fails=True)
+        mismatched = copy.deepcopy(draft)
+        body = mismatched["coverage"][0]
+        body["requested_parts"] = body["covered_parts"] = body["attempts"][0]["parts"] = ["author_replies"]
+        self.skill("shopping", "compare", data=mismatched, fails=True)
+        for refs in ([-1], [True], [1], [0, 0], []):
+            changed = copy.deepcopy(draft)
+            changed["coverage"][0]["reading_refs"] = refs
+            self.skill("shopping", "compare", data=changed, fails=True)
+        legacy = self.skill("shopping", "prepare", data=[LEGACY_READ])
+        for key in ("reading_refs", "attempts"):
+            del legacy["coverage"][0][key]
+        self.assertEqual(self.skill("shopping", "compare", data=legacy)["coverage"], legacy["coverage"])
+
+    def test_replay_rejects_automatic_reads_after_a_block(self):
+        blocked = build({"action": "read", "key": KEY, "need": ["author_replies"],
+                         "attempts": [{"via": "host.browser", "result": "blocked", "code": "CAPTCHA"}]})
+        receipts = [read("author_replies"), blocked]
+        draft = self.skill("shopping", "prepare", data=receipts)
+        self.skill("shopping", "compare", data=draft)
+        draft["coverage"].reverse()
+        self.skill("shopping", "compare", data=draft, fails=True)
+        self.skill("xhs-rent", "track", "--task", "source", "--run", "r1",
+                   "--today", "2026-12-18", data=receipts)
+        saved = self.skill("xhs-rent", "export", "--task", "source")
+        self.skill("xhs-rent", "import", "--task", "copy", data=saved)
+        saved["events"][0]["coverage"].reverse()
+        self.skill("xhs-rent", "import", "--task", "invalid", data=saved, fails=True)
+
+    def test_shopping_and_rental_preserve_verified_and_unknown_scopes(self):
+        receipts = [read("body"), read("body", "author_replies"), read("author_replies"), LEGACY_READ]
+        prepared = self.skill("shopping", "prepare", data=receipts)
+        compared = self.skill("shopping", "compare", data=prepared)
+        tracked = self.skill("xhs-rent", "track", "--task", "source", "--run", "r1",
+                             "--today", "2026-12-18", data=receipts)
+        saved = self.skill("xhs-rent", "export", "--task", "source")
+        self.skill("xhs-rent", "import", "--task", "copy", data=saved)
+        restored = self.skill("xhs-rent", "view", "--task", "copy", "--today", "2026-12-18")
+        self.assertEqual(self.skill("xhs-rent", "export", "--task", "copy"), saved)
+        for actions in (prepared["coverage"], compared["coverage"], tracked["覆盖"]["动作"],
+                        saved["events"][0]["coverage"], restored["上轮覆盖"]["动作"]):
+            self.assertEqual(len(actions), len(receipts))
+            for receipt, action in zip(receipts, actions):
+                for key in xs.PART_FIELDS:
+                    self.assertEqual(key in action, key in receipt)
+                    self.assertEqual(action.get(key), receipt.get(key))
+        tampered = copy.deepcopy(saved)
+        tampered["events"][0]["coverage"][0]["attempts"][0]["result"] = "partial"
+        self.skill("xhs-rent", "import", "--task", "invalid", data=tampered, fails=True)
+        for patch in ({"covered_parts": ["body"]}, {"requested_parts": [SIGNED]},
+                      {"attempts": [{"via": "host.browser", "result": "ok", "parts": ["images"]}]}):
+            draft = copy.deepcopy(prepared)
+            draft["coverage"][1].update(patch)
+            self.skill("shopping", "compare", data=draft, fails=True)
+            tampered = copy.deepcopy(saved)
+            tampered["events"][0]["coverage"][1].update(patch)
+            self.skill("xhs-rent", "import", "--task", "invalid", data=tampered, fails=True)
 
 
 if __name__ == "__main__":

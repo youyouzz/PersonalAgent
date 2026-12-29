@@ -207,7 +207,7 @@ class CaptionGuardTest(unittest.TestCase):
                 platforms.validate_result(result)
 
     def test_bilibili_pre_navigation_requires_host_media_block(self):
-        with patch.object(platforms.subprocess, "run", side_effect=AssertionError("unexpected tool")):
+        with patch.object(subprocess, "run", side_effect=AssertionError("unexpected tool")):
             for action, params in (("search", {"query": "示例讲解"}), ("read", {"target": "BV1234567890"})):
                 result = platforms.execute("bilibili", action, params, "opencli")
                 self.assertEqual(result["status"], "not_attempted")

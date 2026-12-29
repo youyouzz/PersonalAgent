@@ -15,6 +15,7 @@ from rental import DEFAULT, report, short_text
 from tracking import (ACTIONS, RELATIONS, conditions, criteria, feedback, link,
                       open_store, remove, track, view)
 from transfer import restore
+from task_log import records, snapshots
 from sources.xiaohongshu.xhs_source import BLOCK, load_json
 
 
@@ -144,14 +145,12 @@ def execute(args):
         store.delete()
         return {"操作": cmd, "事件数": 0, "结果": "已完成"}
     if cmd == "view":
-        return view(store.read(), today, note=args.note)
+        return view(snapshots(store.read()), today, note=args.note)
     if cmd == "export":
-        events = store.read()
+        events = snapshots(store.read())
         if not events:
             raise ValueError("此任务没有本地记录")
-        backup = {"schema": "rent-export/1", "events": events}
-        restore(backup)
-        return backup
+        return {"schema": "rent-export/1", "events": events}
     if cmd == "import":
         incoming = restore(json.load(sys.stdin))
 
@@ -175,10 +174,21 @@ def execute(args):
             return remove(events, note=args.note, before=args.before.isoformat() if args.before else None)
         raise ValueError("未知操作")
 
-    saved = store.update(change)
+    def update(log):
+        events = snapshots(log)
+        changed = change(events)
+        if cmd != "track":
+            result["事件数"] = len(changed)
+        if changed is events:  # Duplicate run. Keep the original local format.
+            return log
+        updated = list(records(changed))
+        snapshots(updated)  # Verify replay before the atomic replacement, under the same lock.
+        return updated
+
+    store.update(update)
     if cmd == "track":
         return {"schema": "rent-changes/1", **result}
-    return {"操作": cmd, "事件数": len(saved), "结果": "已完成"}
+    return {"操作": cmd, **result, "结果": "已完成"}
 
 
 def main():

@@ -10,7 +10,7 @@ Nothing here runs a tool or opens a connection. See hosts.md next to this file.
 
 from decimal import Decimal
 import re
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from core import market
 
@@ -45,6 +45,7 @@ DESCRIBE = {
 }
 SEARCH = "https://s.1688.com/selloffer/offer_search.htm?charset=utf8&keywords="
 _OFFER = re.compile(r"/offer/([0-9]+)\.html")
+_MOBILE_PAGE = ("detail.m.1688.com", "/page/index.html")
 _UNIT = re.compile(r"[\u4e00-\u9fffA-Za-z]{1,6}")
 # Units upstream recognises in MOQ text, plus a few common ones. Others stay unread.
 _MOQ = re.compile(r"(?:≥\s*)?([1-9][0-9]{0,6})(?:\s*[-~～]\s*[0-9]{1,7})?\s*"
@@ -64,22 +65,42 @@ _READ = {
 }
 
 
+def _offer(host, path):
+    return _OFFER.fullmatch(path) if host == "detail.1688.com" else None
+
+
+def _linked_id(url, *, require_identity=False):
+    host, path, query = market.link(url)
+    offer = _offer(host, path)
+    if offer:
+        if require_identity and query:
+            raise ValueError("无法确定 1688 商品或规格")
+        return market.numeric_id(offer[1], "1688 商品 ID")
+    if (host, path) == _MOBILE_PAGE:
+        if require_identity and query.keys() - {"offerId"}:
+            raise ValueError("无法确定 1688 商品或规格")
+        return market.query_id(query, "offerId", "1688 链接")
+
+
 def item_id(target):
     """Return the offer ID of a 1688 detail link or a bare ID."""
     if market.bare_id(target):
         return market.numeric_id(target, "1688 商品 ID")
-    host, path, query = market.link(target)
-    offer = _OFFER.fullmatch(path)
-    if host == "detail.1688.com" and offer:
-        return market.numeric_id(offer[1], "1688 商品 ID")
-    if host == "detail.m.1688.com" and path == "/page/index.html":
-        return market.query_id(query, "offerId", "1688 链接")
+    ident = _linked_id(target)
+    if ident:
+        return ident
     raise ValueError("不是 1688 商品页链接，只接受 detail.1688.com/offer/<ID>.html。"
                      "短链、店铺、搜索页需先在浏览器打开到商品页")
 
 
 def canonical(ident):
     return f"https://detail.1688.com/offer/{ident}.html"
+
+
+def citation_url(url, *, require_identity=False):
+    parts = urlsplit(url)
+    if _offer(parts.hostname, parts.path) or (parts.hostname, parts.path) == _MOBILE_PAGE:
+        return canonical(_linked_id(url, require_identity=require_identity))
 
 
 def _params(action, params):

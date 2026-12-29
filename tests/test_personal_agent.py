@@ -4,18 +4,22 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from core.catalog import load
+from core.catalog import load, read_catalog, validate_entry
 from core.receipts import checked_results
 from core.routing import select_paths
 from core.workspace import Store
-sys.path.pop(0)
+if __name__ != "__main__":
+    sys.path.pop(0)
 
 
 class PersonalAgentTest(unittest.TestCase):
@@ -34,7 +38,7 @@ class PersonalAgentTest(unittest.TestCase):
             self.assertNotEqual(proc.returncode, 0)
             self.assertNotIn("Traceback", proc.stderr)
             self.assertEqual(proc.stdout, "")
-            return
+            return proc.stderr
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return proc.stdout
 
@@ -49,6 +53,130 @@ class PersonalAgentTest(unittest.TestCase):
         self.run_cli("source", "../skills/xhs-rent", fail=True)
         self.run_cli("skill", "unknown", fail=True)
         self.assertFalse((self.tmp / ".local").exists())
+
+    def test_doctor_and_full_list_check_every_action_offline(self):
+        self.env["PERSONAL_AGENT_LIFE_LIBRARY"] = str(self.tmp / "missing-library")
+        with patch.object(subprocess, "Popen", side_effect=AssertionError("unexpected process")), \
+                patch.object(socket.socket, "connect", side_effect=AssertionError("unexpected network")):
+            catalog = load()
+        self.assertEqual(self.run_json("doctor"), {
+            "ok": True, "sources": len(catalog["sources"]), "skills": len(catalog["skills"]),
+            "actions": sum(len(s["actions"]) for s in catalog["sources"].values())})
+        self.assertFalse(list(self.tmp.iterdir()))
+        with patch("core.adapters.get_adapter") as get:
+            get.return_value.actions = ("search",)
+            get.return_value.describe.return_value = {"source": "other", "action": "search"}
+            with self.assertRaisesRegex(ValueError, "动作说明"):
+                load()
+
+    def isolated_workspace(self):
+        """A registered but incomplete optional source next to one usable source and skill."""
+        script = self.tmp / "agent.py"
+        shutil.copyfile(ROOT / "agent.py", script)
+        shutil.copytree(ROOT / "core", self.tmp / "core", ignore=shutil.ignore_patterns("__pycache__"))
+        source = self.tmp / "sources/wikidata"
+        source.mkdir(parents=True)
+        for filename in ("adapter.py", "hosts.md"):
+            shutil.copyfile(ROOT / "sources/wikidata" / filename, source / filename)
+        skill = self.tmp / "skills/demo"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text("示例说明", encoding="utf-8")
+        optional = self.tmp / "sources/optional"
+        optional.mkdir()
+        data = {"schema": "personal-agent/1", "knowledge_bases": {},
+                "sources": {name: {"entry": "adapter.py", "guide": "hosts.md", "description": name}
+                            for name in ("wikidata", "optional")},
+                "skills": {"demo": {"description": "示例", "entry": "SKILL.md", "guide": "SKILL.md",
+                                    "sources": ["wikidata", "optional"]}}}
+        (self.tmp / "catalog.json").write_text(json.dumps(data), encoding="utf-8")
+        return script, optional
+
+    def test_help_brief_and_selected_commands_ignore_unrelated_damage(self):
+        script, optional = self.isolated_workspace()
+        adapter, guide = optional / "adapter.py", optional / "hosts.md"
+        for broken in ("guide", "adapter", "contract"):
+            with self.subTest(broken=broken):
+                adapter.write_text("ACTIONS = ()", encoding="utf-8")
+                guide.touch()
+                if broken == "guide":
+                    guide.unlink()
+                if broken == "adapter":
+                    adapter.unlink()
+                self.assertIn("doctor", self.run_cli("--help", script=script))
+                self.assertIn("optional", self.run_cli("list", "--brief", script=script))
+                self.assertEqual(self.run_cli("skill", "demo", script=script), "示例说明")
+                route = self.run_json("source", "wikidata", "route", "--action", "search",
+                                      "--query", "示例", "--have", "wikidata-mcp", script=script)
+                self.assertEqual(route["steps"][0]["via"], "wikidata-mcp")
+                for command in ("doctor", "list"):
+                    self.assertIn("optional", self.run_cli(command, fail=True, script=script))
+                self.run_cli("source", "optional", "--help", fail=True, script=script)
+
+    def test_nested_adapter_filename_keeps_the_registered_custom_entry(self):
+        script, optional = self.isolated_workspace()
+        (optional / "hosts.md").touch()
+        (optional / "adapter.py").write_text("raise AssertionError('wrong entry')", encoding="utf-8")
+        (optional / "cli").mkdir()
+        (optional / "cli/adapter.py").write_text("print('custom entry')", encoding="utf-8")
+        data = read_catalog(self.tmp)
+        data["sources"]["optional"]["entry"] = "cli/adapter.py"
+        (self.tmp / "catalog.json").write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self.run_cli("source", "optional", script=script), "custom entry\n")
+
+    def test_doctor_validates_library_declarations_without_locating_a_library(self):
+        script, _ = self.isolated_workspace()
+        data = read_catalog(self.tmp)
+        del data["sources"]["optional"]
+        data["skills"]["demo"]["sources"] = ["wikidata"]
+        spec = {"env": "DEMO_LIBRARY", "default_path": "../absent-library", "guide": "README.md"}
+        path = self.tmp / "catalog.json"
+        for libraries in ({}, {"other": spec}):
+            data["knowledge_bases"] = libraries
+            path.write_text(json.dumps(data), encoding="utf-8")
+            self.assertTrue(self.run_json("doctor", script=script)["ok"])
+        for broken in ({}, dict(spec, env=" "), dict(spec, default_path=None), dict(spec, default_path="/abs"),
+                       dict(spec, guide="."), dict(spec, guide="notes/guide.md")):
+            with self.subTest(broken=broken):
+                data["knowledge_bases"] = {"life-library": broken}
+                path.write_text(json.dumps(data), encoding="utf-8")
+                self.assertIn("life-library", self.run_cli("doctor", script=script, fail=True))
+                with self.assertRaisesRegex(ValueError, "life-library"):
+                    load(self.tmp)
+
+    def test_search_policy_checked_only_by_full_local_catalog(self):
+        script, _ = self.isolated_workspace()
+        shutil.copytree(ROOT / "skills/search", self.tmp / "skills/search")
+        data = read_catalog(self.tmp)
+        data["skills"]["search"] = {"entry": "scripts/search.py", "guide": "SKILL.md",
+                                    "description": "示例检索", "sources": ["wikidata", "optional"]}
+        path = self.tmp / "catalog.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        plan = self.run_json("skill", "search", "plan", "--only", "wikidata", "--query", "示例",
+                             "--have", "wikidata-mcp", script=script)
+        self.assertEqual(plan["steps"][0]["via"], "wikidata-mcp")
+        # The isolated workspace lacks several preferred search sources.
+        del data["sources"]["optional"]
+        for spec in data["skills"].values():
+            spec["sources"] = ["wikidata"]
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(load(self.tmp), data)
+        for command in ("doctor", "list"):
+            self.assertIn("search", self.run_cli(command, script=script, fail=True))
+
+    def test_foreign_catalog_checks_paths_and_dependencies_without_importing_code(self):
+        _, optional = self.isolated_workspace()
+        (optional / "hosts.md").touch()
+        (optional / "adapter.py").write_text("raise AssertionError('imported')", encoding="utf-8")
+        data = read_catalog(self.tmp)
+        self.assertEqual(load(self.tmp), data)
+        for group, dependencies in (("sources", ["unknown"]), ("knowledge_bases", ["unknown"]),
+                                    ("sources", ["wikidata", "wikidata"]), ("sources", "wikidata")):
+            with self.subTest(group=group, dependencies=dependencies):
+                invalid = read_catalog(self.tmp)
+                invalid["skills"]["demo"][group] = dependencies
+                validate_entry(invalid, "sources", "wikidata", self.tmp)
+                with self.assertRaisesRegex(ValueError, group):
+                    validate_entry(invalid, "skills", "demo", self.tmp)
 
     def test_brief_catalog_lists_names_and_skill_descriptions_only(self):
         self.env["PERSONAL_AGENT_LIFE_LIBRARY"] = str(self.tmp / "missing-library")
@@ -149,11 +277,18 @@ class PersonalAgentTest(unittest.TestCase):
         outside = self.tmp / "private.py"
         outside.touch()
         (source / "entry.py").symlink_to(outside)
-        catalog = {"schema": "personal-agent/1", "skills": {},
-                   "sources": {"demo": {"entry": "entry.py", "guide": "hosts.md"}}}
+        catalog = {"schema": "personal-agent/1", "skills": {}, "knowledge_bases": {},
+                   "sources": {"demo": {"entry": "entry.py", "guide": "hosts.md", "description": "示例"}}}
         (self.tmp / "catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "entry"):
             load(self.tmp)
+        with self.assertRaisesRegex(ValueError, "entry"):
+            validate_entry(read_catalog(self.tmp), "sources", "demo", self.tmp)
+        (source / "entry.py").unlink()
+        (source / "entry.py").touch()
+        (source / "adapter.py").symlink_to(outside)
+        with self.assertRaisesRegex(ValueError, "适配器"):
+            validate_entry(catalog, "sources", "demo", self.tmp)
 
 
 if __name__ == "__main__":

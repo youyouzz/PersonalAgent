@@ -13,6 +13,10 @@ from urllib.parse import urlsplit
 
 from core import content
 from core.coverage import DEFAULT_LIMIT
+from sources.zhihu.cli import binary
+
+BINARY_PATHS = {"zhihu-cli": binary}
+WRAPPED_RESULTS = {"zhihu-mcp"}
 
 ACTIONS = ("search", "answers", "read")
 VIAS = {"search": ("zhihu-cli", "zhihu-mcp"),
@@ -28,7 +32,7 @@ MAX_LIMIT = {"search": 10, "answers": 50}
 READABLE = ("question", "answer", "article", "pin")
 # Static facts for core.describe. Quota names follow the official skill; a run must pass --allow-metered.
 DESCRIBE = {
-    "target": "知乎问题、回答、文章或想法链接。answers 只接受问题链接",
+    "target": "知乎问题、回答、文章或想法链接。answers 需要问题链接或含问题编号的回答链接",
     "example": {"search": {"query": "租房 避坑"},
                 "answers": {"target": "https://www.zhihu.com/question/100000001"},
                 "read": {"target": "https://www.zhihu.com/question/100000001/answer/200000001"}},
@@ -228,17 +232,29 @@ def _mcp_rows(data):
     return rows
 
 
+def _answer_for(ref, question, via):
+    return ref["kind"] == "answer" and (ref["question"] == question or
+                                        ref["question"] is None and via == "zhihu-cli")
+
+
+def _check_page(target, ref):
+    if target["key"] != ref["key"] or target["question"] and target["question"] != ref["question"]:
+        raise ValueError("知乎原文与目标页不一致")
+
+
 def _row_item(action, p, row, via):
     try:
         ref = content_url(content.pick(row, "Url", "url"))
     except ValueError:
         return None
+    item = {"url": ref["url"], "scope": "summary", "key": ref["key"]}
     if action == "answers":
         token = row.get("ContentToken")
-        same = ref["question"] == p["question"] or (ref["question"] is None and via == "zhihu-cli")
-        if ref["kind"] != "answer" or not same or (token is not None and str(token) != ref["id"]):
+        if not _answer_for(ref, p["question"], via) or (token is not None and str(token) != ref["id"]):
             return None
-    item = {"url": ref["url"], "scope": "summary", "key": ref["key"]}
+        if ref["question"] is None:
+            # Short CLI URLs identify an answer only. Preserve the question from the request.
+            item["question"] = p["question"]
     for name, value in (("title", content.clean(content.pick(row, "Title", "title"), content.MAX_TITLE)),
                         ("excerpt", content.clean(content.pick(row, "ContentText", "Summary", "text", "excerpt"),
                                            content.MAX_SUMMARY)),
@@ -276,6 +292,8 @@ def parse(action, params, data, via):
     if via not in READERS[action]:
         raise ValueError(f"{action} 只能解析 {'、'.join(READERS[action])} 的结果")
     if action == "read":
+        if isinstance(data, dict) and "url" in data:
+            _check_page(p["target"], content_url(data["url"]))
         return content.read_page(p["target"], data, content_url, _day)
     body, truncated = None, False
     if via == "zhihu-cli":
@@ -309,3 +327,36 @@ def parse(action, params, data, via):
         elif ended is False:
             content.add_missing(missing, "answers")
     return items, missing
+
+
+def validate_receipt(raw):
+    """Check the original request again when the host assembles a batch."""
+    action, items = raw["action"], raw["items"]
+    p = _params(action, raw["input"])
+    if len(items) > p.get("limit", content.MAX_EXCERPTS):
+        raise ValueError("知乎回执超过读取上限")
+    seen = set()
+    for item in items:
+        ref = content_url(item.get("url"))
+        fields = {"url", "key", "scope", "title", "excerpt", "date"}
+        if ref["url"] != item["url"] or ref["key"] != item.get("key"):
+            raise ValueError("知乎回执须保留规范原文链接和编号")
+        if action == "read":
+            _check_page(p["target"], ref)
+            if item["url"] != items[0]["url"]:
+                raise ValueError("同一次读取的摘录须来自同一知乎原文页")
+            if item.get("scope") != "body" or not isinstance(item.get("excerpt"), str) or not item["excerpt"].strip():
+                raise ValueError("知乎原文须保留正文摘录")
+        else:
+            if item.get("scope") != "summary" or ref["key"] in seen:
+                raise ValueError("知乎列表只接受不重复的摘要")
+            seen.add(ref["key"])
+        if action == "answers":
+            if len(raw["via"]) != 1 or not _answer_for(ref, p["question"], raw["via"][0]):
+                raise ValueError("知乎回答不属于目标问题")
+            if ref["question"] is None:
+                fields.add("question")
+                if item.get("question") != p["question"]:
+                    raise ValueError("知乎短链接须保留原请求的问题编号")
+        if set(item) - fields:
+            raise ValueError("知乎回执包含未声明字段")

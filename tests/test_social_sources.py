@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import socket
 import sys
+import subprocess
 import unittest
 from unittest import mock
 
@@ -556,7 +557,7 @@ class PlatformBoundaryTest(unittest.TestCase):
         self.assertEqual((r["status"], r["error"], r["missing"]), ("failed", {"code": "NO_CONTENT"}, ["body"]))
 
     def test_plans_only_offer_declared_read_paths(self):
-        with mock.patch.object(platforms.subprocess, "run", side_effect=AssertionError("unexpected tool")):
+        with mock.patch.object(subprocess, "run", side_effect=AssertionError("unexpected tool")):
             plan = platforms.plan("reddit", "search", {"query": "kettle died"}, ["host.websearch"])
             self.assertEqual([s["via"] for s in plan["steps"]], ["host.websearch"])
             self.assertEqual(platforms.plan("x", "read", {"target": TWEET}, ["host.vision"])["unavailable"], "NO_ROUTE")

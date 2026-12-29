@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from core.routing import select_paths
 from sources.xiaohongshu.xhs_source import (BLOCK, DEFAULT_LIMIT, FALLBACK, FINAL, GROUP, MAX_COMMENT_LIMIT,
-                        MAX_ITEMS, PARTS, SORTS, VIAS,
+                        MAX_ITEMS, PARTS, PREFERENCE, SORTS, VIAS,
                         _action, _code, _DAY, _excerpt, _fields, _query, _string_list,
                         note_id, note_key, page_date, parse_time, redact,
                         sensitive_reason, signed_url)
@@ -21,13 +21,6 @@ STOP_REASON = {
     "final": "输入有误、内容不存在或动作不被允许，换路径也无济于事",
     "spent": "本次动作已用掉唯一一次替代路径",
     "only": "用户指定了唯一工具，失败后不擅自切换",
-}
-PREFERENCE = {
-    "results": ("opencli", "host.browser", "host.vision"),
-    "body": ("opencli", "host.browser", "host.vision"),
-    "author_replies": ("opencli", "host.browser", "host.vision"),
-    "images": ("host.vision",),
-    "share_link": ("host.browser",),
 }
 ALLOWLIST = {
     "opencli": ("xiaohongshu search", "xiaohongshu note", "xiaohongshu comments"),
@@ -80,13 +73,6 @@ def check_parts(action, via, parts):
     return checks
 
 
-def plan_search(params, have, *, local=False):
-    """Multi-platform searches use relevance ordering. Standalone routes keep their own defaults."""
-    _fields(params, ("query", "limit"), ("query",), "search")
-    paths = [via for via in have if via in VIAS]
-    return dict(route("search", paths, sort="comprehensive", local=local, **params), source="xiaohongshu")
-
-
 def route(action, have, *, need=None, only=None, tried=(), query=None, sort="latest",
           limit=DEFAULT_LIMIT, url=None, comment_limit=DEFAULT_LIMIT, local=False):
     """Choose a permitted path for each needed part and print the read-only calls.
@@ -97,7 +83,7 @@ def route(action, have, *, need=None, only=None, tried=(), query=None, sort="lat
     """
     action = _action(action)
     have = _string_list(list(have), VIAS, "have")
-    need = _string_list(list(need or PARTS[action]), PARTS[action], "need", empty=False)
+    need = _string_list(list(PARTS[action] if need is None else need), PARTS[action], "need", empty=False)
     if only is not None and only not in have:
         raise ValueError("指定的唯一工具不在可用路径中")
     failures = []

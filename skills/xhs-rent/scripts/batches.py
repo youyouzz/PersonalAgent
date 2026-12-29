@@ -2,13 +2,26 @@
 
 from core.receipts import checked_results, fingerprint
 from rental import FACTS, normalize
-from sources.xiaohongshu.xhs_source import BLOCK, validate_result
+from sources.xiaohongshu.xhs_source import BLOCK, KEY_PREFIX, PART_FIELDS, parse_time, validate_result
 
 
 def _row(item, via):
     row = normalize(item)
     row["via"] = via
     return row
+
+
+def receipt_items(rows, *, archived=False):
+    """Compare instants without altering saved offsets, references or historical counts."""
+    items, seen = [], set()
+    for row in rows:
+        key = (row["id"], parse_time(row["observed_at"]), row["date"], row["scope"], row["evidence"])
+        if key in seen and not archived:
+            raise ValueError("同一回执的摘录在时间规范化后重复，请合并对应事实")
+        seen.add(key)
+        items.append({"key": KEY_PREFIX + row["id"], "observed_at": row["observed_at"],
+                      "source_time": row["date"], "scope": row["scope"], "excerpt": row["evidence"]})
+    return items
 
 
 def parse_batch(data):
@@ -42,20 +55,22 @@ def parse_batch(data):
     adapters = {"xiaohongshu": (validate_result, BLOCK)}
     for i, result in enumerate(checked_results(data["results"], adapters)):
         code = (result["error"] or {}).get("code")
-        ids = set()
+        observations = []
         for j, item in enumerate(result["items"]):
             ident = item["key"].split(":")[-1]
             fields = facts.pop((i, j), {})
             fields.update(url="/explore/" + ident, scope=item["scope"], evidence=item["excerpt"],
                           date=item["source_time"], observed_at=item["observed_at"])
-            row = _row(fields, result["via"])
-            ids.add(fingerprint(row))
-            rows.append(row)
+            observations.append(_row(fields, result["via"]))
+        receipt_items(observations)
+        rows.extend(observations)
+        ids = {fingerprint(row) for row in observations}
         target = result["input"].get("key")
         coverage.append({"action": result["action"], "via": result["via"], "status": result["status"],
                          "missing": result["missing"], "code": code, "attempts": result["attempts"],
                          "target": target.split(":")[-1] if target else None, "refs": sorted(ids)})
-        if "coverage" in result and len(ids) == len(result["items"]):
+        coverage[-1].update({k: result[k] for k in PART_FIELDS if k in result})
+        if "coverage" in result:
             coverage[-1]["range"] = result["coverage"]
     if facts:
         raise ValueError("事实引用的来源条目不存在")

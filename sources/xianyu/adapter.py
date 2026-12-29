@@ -6,7 +6,7 @@ Seller names, IDs, profile links, reply rates, images and chats are never return
 Nothing here runs a tool or opens a connection. See hosts.md next to this file.
 """
 
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from core import market
 
@@ -38,7 +38,7 @@ DESCRIBE = {
     "about": {"search": "price 是挂牌价，不是成交价", "detail": "price 是挂牌价，不含运费"},
     "gaps": {"detail": {"opencli": ("shipping",)}},
 }
-_HOSTS = ("www.goofish.com", "goofish.com")
+_PAGES = {("www.goofish.com", "/item"), ("goofish.com", "/item")}
 _SHORT = ("m.tb.cn", "tb.cn")
 _RULES = ("只读：不要点“我想要”、聊一聊、购买、收藏或关注，不看私信、个人主页，不代为登录；"
           "出现登录、验证或异常访问提示立即停止并报告。不记卖家昵称和图片。")
@@ -48,20 +48,34 @@ _READ = {
 }
 
 
+def _linked_id(url, *, require_identity=False):
+    host, path, query = market.link(url)
+    if host in _SHORT:
+        raise ValueError("闲鱼分享短链需先在浏览器打开，再用跳转后的 goofish.com 商品链接")
+    if (host, path) in _PAGES:
+        if require_identity and query.keys() - {"id", "categoryId"}:
+            raise ValueError("无法确定闲鱼商品")
+        return market.query_id(query, "id", "闲鱼链接")
+
+
 def item_id(target):
     """Return the listing ID of a goofish.com item link or a bare ID."""
     if market.bare_id(target):
         return market.numeric_id(target, "闲鱼商品 ID")
-    host, path, query = market.link(target)
-    if host in _SHORT:
-        raise ValueError("闲鱼分享短链需先在浏览器打开，再用跳转后的 goofish.com 商品链接")
-    if host not in _HOSTS or path != "/item":
+    ident = _linked_id(target)
+    if not ident:
         raise ValueError("不是闲鱼商品页链接，只接受 www.goofish.com/item?id=…")
-    return market.query_id(query, "id", "闲鱼链接")
+    return ident
 
 
 def canonical(ident):
     return f"https://www.goofish.com/item?id={ident}"
+
+
+def citation_url(url, *, require_identity=False):
+    parts = urlsplit(url)
+    if (parts.hostname, parts.path) in _PAGES:
+        return canonical(_linked_id(url, require_identity=require_identity))
 
 
 def _params(action, params):

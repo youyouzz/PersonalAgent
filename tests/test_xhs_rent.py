@@ -1,5 +1,6 @@
 """Offline scenarios with fabricated note IDs. No live account or browser required."""
 
+import itertools
 import sys
 import unittest
 from datetime import date
@@ -109,6 +110,126 @@ class SearchTest(unittest.TestCase):
         self.assertTrue(self.groups(BASE, card)["优先询问"])
         self.assertTrue(self.groups(gone, card, BASE)["排除"])
         self.assertTrue(self.groups(BASE, gone)["排除"])
+
+    def test_fee_reply_cannot_resolve_a_newer_withdrawal_card(self):
+        body = dict(BASE, scope="body")
+        card = dict(url=BASE["url"], scope="card", status="gone", date="2026-12-17", evidence="已租")
+        fees = dict(url=BASE["url"], scope="author_reply", fees=180, date="2026-12-18", evidence="管理费")
+        for rows in itertools.permutations((body, card, fees)):
+            result = rank(list(rows), today=TODAY, community=DEFAULT)
+            row, = result["分组"]["待核"]
+            self.assertIn("卡片显示已租，需复查详情", row["reasons"])
+            self.assertEqual(row["fees"], 180)
+            refs = row["conflict_sources"]["status"]
+            self.assertEqual({result["观察"][ref]["status"] for ref in refs}, {"offer", "gone"})
+        self.assertTrue(self.groups(body, card, fees, legacy=True)["优先询问"])
+        renewed = dict(fees, status="offer", evidence="仍在出租")
+        self.assertTrue(self.groups(body, card, renewed)["优先询问"])
+        # An unrelated reply must not weaken a same-day explicit withdrawal, either.
+        gone = dict(body, status="gone", evidence="已经租出")
+        self.assertTrue(self.groups(gone, body, fees)["排除"])
+
+    def test_undated_warnings_block_recommendation_without_establishing_terms(self):
+        risks = (("contract", "takeover"), ("contract", "operator"),
+                 ("payee", "broker"), ("payee", "operator"), ("caution", True))
+        for scope, (field, value) in itertools.product(("author_reply", "card"), risks):
+            with self.subTest(scope=scope, field=field, value=value):
+                warning = {"url": BASE["url"], "scope": scope, "evidence": "签约有风险", field: value}
+                result = rank([BASE, warning], today=TODAY, community=DEFAULT)
+                row, = result["分组"]["待核"]
+                refs = row["conflict_sources"][field]
+                self.assertEqual([result["观察"][ref][field] for ref in refs], [value])
+                if field != "caution":
+                    self.assertEqual(row[field], "unknown")
+                self.assertTrue(self.groups(BASE, warning, legacy=True)["优先询问"])
+        # A date-free positive reply cannot fill in a missing contract or prove a referral.
+        tenant = dict(BASE, role="tenant")
+        reply = dict(url=BASE["url"], scope="author_reply", evidence="作者补充签约条件")
+        self.assertTrue(self.groups(tenant, dict(reply, contract="owner"), referrals=True)["排除"])
+
+    def test_card_warning_expires_only_when_its_field_is_clarified(self):
+        body = dict(BASE, contract="owner")
+        card = dict(url=BASE["url"], scope="card", contract="takeover", date="2026-12-17")
+        fees = dict(url=BASE["url"], scope="author_reply", fees=180, date="2026-12-18")
+        result = rank([body, card, fees], today=TODAY, community=DEFAULT)
+        row, = result["分组"]["待核"]
+        refs = row["conflict_sources"]["contract"]
+        self.assertEqual({result["观察"][ref]["contract"] for ref in refs}, {"owner", "takeover"})
+        clarified = dict(fees, contract="owner", evidence="业主另签")
+        self.assertTrue(self.groups(body, card, clarified)["优先询问"])
+        self.assertTrue(self.groups(body, dict(card, date="2026-12-15", caution=True))["优先询问"])
+
+    def test_card_role_can_challenge_an_owner_claim_after_a_fee_reply(self):
+        body = dict(BASE, scope="body")
+        fees = dict(url=BASE["url"], scope="author_reply", fees=180, date="2026-12-18")
+        for role, day in itertools.product(("tenant", "relative"), (None, "2026-12-17")):
+            with self.subTest(role=role, day=day):
+                card = dict(url=BASE["url"], scope="card", role=role, date=day)
+                result = rank([body, card, fees], today=TODAY, community=DEFAULT)
+                row, = result["分组"]["待核"]
+                refs = row["conflict_sources"]["role"]
+                self.assertEqual({result["观察"][ref]["role"] for ref in refs}, {"owner", role})
+                self.assertTrue(self.groups(body, card, fees, legacy=True)["优先询问"])
+                if day:
+                    clarified = dict(fees, role="owner", evidence="作者再次自称是业主")
+                    self.assertTrue(self.groups(body, card, clarified)["优先询问"])
+
+    def test_undated_conflicting_claims_cite_both_sides(self):
+        for field, positive, negative in (("status", "offer", "gone"), ("contract", "owner", "takeover")):
+            body = dict(BASE, scope="body", date=None, **{field: positive})
+            reply = {"url": BASE["url"], "scope": "author_reply", field: negative}
+            for rows in ([body, reply], [reply, body], [dict(body, scope="card", detail=False), reply]):
+                with self.subTest(field=field, scopes=[r["scope"] for r in rows]):
+                    result = rank(rows, today=TODAY, community=DEFAULT)
+                    row, = result["分组"]["待核"]
+                    refs = row["conflict_sources"][field]
+                    self.assertEqual({result["观察"][ref][field] for ref in refs}, {positive, negative})
+
+    def test_dated_body_missing_a_field_keeps_both_undated_conflict_sources(self):
+        fees = dict(url=BASE["url"], scope="author_reply", fees=180, date="2026-12-18")
+        for field, positive, negative in (("status", "offer", "gone"), ("contract", "owner", "takeover")):
+            body = dict(BASE, scope="body", **{field: "unknown"})
+            reply = {"url": BASE["url"], "scope": "author_reply", field: positive}
+            card = {"url": BASE["url"], "scope": "card", field: negative}
+            for rows in ([body, reply, card], [body, reply, card, fees]):
+                with self.subTest(field=field, fees=fees in rows):
+                    result = rank(rows, today=TODAY, community=DEFAULT)
+                    row, = result["分组"]["待核"]
+                    self.assertEqual(row[field], "unknown")
+                    refs = row["conflict_sources"][field]
+                    self.assertEqual({result["观察"][ref][field] for ref in refs}, {positive, negative})
+
+    def test_undated_withdrawal_survives_a_fee_reply_even_without_body_status(self):
+        body = dict(BASE, scope="body", status="unknown")
+        gone = dict(url=BASE["url"], scope="author_reply", status="gone", evidence="已租")
+        fees = dict(url=BASE["url"], scope="author_reply", fees=180, date="2026-12-18")
+        for rows in itertools.permutations((body, gone, fees)):
+            result = rank(list(rows), today=TODAY, community=DEFAULT)
+            row, = result["分组"]["待核"]
+            self.assertEqual(row["status"], "unknown")
+            self.assertIn("已租", "".join(row["reasons"]))
+            ref, = row["conflict_sources"]["status"]
+            self.assertEqual(result["观察"][ref]["status"], "gone")
+        disputed, = self.groups(BASE, gone, fees)["待核"]
+        self.assertIn("已租", "".join(disputed["reasons"]))
+        self.assertEqual(len(disputed["conflict_sources"]["status"]), 2)
+
+    def test_undated_takeover_is_uncertain_with_or_without_a_dated_fee_reply(self):
+        body = dict(BASE, scope="body", date=None)
+        terms = dict(url=BASE["url"], scope="author_reply", contract="takeover", evidence="承接旧约")
+        fees = dict(url=BASE["url"], scope="author_reply", fees=180, date="2026-12-18")
+        for rows in ([body, terms], [body, terms, fees]):
+            result = rank(rows, today=TODAY, community=DEFAULT)
+            row, = result["分组"]["待核"]
+            self.assertEqual(row["contract"], "unknown")
+            for key in ("status", "role", "community"):
+                self.assertEqual(row[key], body[key])
+                self.assertEqual(result["观察"][row["sources"][key]]["scope"], "body")
+            self.assertIn("承接旧约", "".join(row["reasons"]))
+            ref, = row["conflict_sources"]["contract"]
+            self.assertEqual(result["观察"][ref]["contract"], "takeover")
+        self.assertTrue(self.groups(body, dict(fees, status="offer"))["待核"])
+        self.assertTrue(self.groups(body, terms, legacy=True)["排除"])
 
     def test_related_posts_are_separate_until_confirmed(self):
         first = {**BASE, "related": "A1", "rent": 5000}

@@ -11,13 +11,15 @@ import re
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from core import content, web_search
-from sources.pansou.client import Instance
+from sources.pansou.client import ERROR_CODES, Instance, TRANSIENT as RETRY_CODES, search_groups
 
 ACTIONS = ("search", "check")
 SCOPE = {"search": "summary", "check": "status"}
 VIA = "pansou-api"
 OPTIONAL_READERS = {VIA: Instance()}
 EMPTY_PATHS = {("search", VIA)}
+RETRY_PATHS = {(action, VIA) for action in ACTIONS}
+FOLLOWUP_PATHS = {("search", VIA)}
 DEFAULT_LIMIT, MAX_LIMIT = 20, 50
 # PanSou's own type names, in the order results are taken. Magnet and ed2k links are downloads,
 # not shared drives, and are never asked for.
@@ -137,6 +139,15 @@ def routes(action, params):
 
 # ── reading the API ──────────────────────────────────────────────────────────
 
+def merge_reads(first, second):
+    """Combine valid search responses before deduplication and the user's limit."""
+    a, b = search_groups(first), search_groups(second)
+    if a is None or b is None:
+        return {"error": "TOOL_ERROR"}
+    merged = {disk: [*a.get(disk, ()), *b.get(disk, ())] for disk in {**a, **b}}
+    return {"code": 0, "data": {"total": sum(map(len, merged.values())), "merged_by_type": merged}}
+
+
 def _day(value):
     try:
         moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -188,7 +199,7 @@ def _links(p, merged):
         if group:
             groups.append(group)
             by_disk[disk] = len(group)
-    if not groups and not dropped:
+    if not merged:
         return {"empty": True}
     # Take the drives in turn so a long list from one drive does not hide the others.
     ordered = [item for row in zip_longest(*groups) for item in row if item]
@@ -230,21 +241,18 @@ def _status(p, data):
     return {"items": [item], "missing": ["check"] if row["state"] in UNSETTLED else []}
 
 
-def failure(data):
-    if isinstance(data, dict) and data.get("code") in ("AUTH_TOKEN_MISSING", "AUTH_TOKEN_INVALID"):
-        return "NEED_LOGIN"  # The instance has sign-in turned on. This source does not sign in.
-    return None
-
-
 def prepare_read(action, params, data, via):
-    if not isinstance(data, dict) or data.get("error") or data == {"empty": True}:
+    if not isinstance(data, dict):
+        return {"error": "TOOL_ERROR"}
+    if data.get("error") or (via == "manual" and data == {"empty": True}):
         return data
     p = canonical_input(action, params)
     if action == "check":
         return _status(p, data)
-    if data.get("code") != 0 or not isinstance(data.get("data"), dict):
+    merged = search_groups(data)
+    if merged is None:
         return {"error": "TOOL_ERROR"}
-    return _links(p, data["data"].get("merged_by_type") or {})
+    return _links(p, merged)
 
 
 def read_metadata(data):
@@ -264,18 +272,52 @@ def stop_reason(action, via, data, result):
 # ── receipts ─────────────────────────────────────────────────────────────────
 
 def validate_receipt(raw):
+    from sources.pansou.client import FEW
+
     action, items, missing, inputs = raw["action"], raw["items"], raw["missing"], raw["input"]
     if not set(missing) <= {action} or len(set(missing)) != len(missing):
         raise ValueError("未知的 PanSou 缺项")
+    if not items and bool(missing) != bool(raw["error"]):
+        raise ValueError("PanSou 缺项须区分明确空结果与读取失败")
+    if (action == "search" and bool(items)) != ("collected" in raw):
+        raise ValueError("PanSou 搜索有结果时须保留去重统计")
     if "collected" in raw:
         info = raw["collected"]
         counts = info.get("by_disk") if isinstance(info, dict) else None
-        if (action != "search" or info.keys() != {"by_disk", "dropped"} or not isinstance(counts, dict)
+        if (not isinstance(counts, dict) or info.keys() != {"by_disk", "dropped"}
                 or not set(counts) <= set(DRIVES)
                 or any(type(n) is not int or n < 1 for n in counts.values())
-                or type(info["dropped"]) is not int or info["dropped"] < 0
-                or sum(counts.values()) < len(items)):
+                or type(info["dropped"]) is not int or info["dropped"] < 0):
             raise ValueError("无效的 PanSou 结果统计")
+        total = sum(counts.values())
+        limit = inputs["limit"]
+        if (len(items) != min(total, limit) or
+                bool(missing) != (total > limit or bool(raw["error"]))):
+            raise ValueError("PanSou 回执须与去重后的数量及读取上限一致")
+        # Only the prefix selected by _links is visible, even when some drives have more links.
+        prefix = [d for i in range(len(items)) for d in DRIVES if counts.get(d, 0) > i][:limit]
+        if (("disk" in inputs and set(counts) != {inputs["disk"]})
+                or [item.get("disk") for item in items] != prefix):
+            raise ValueError("PanSou 各盘统计与返回的链接不符")
+        attempts = raw["attempts"]
+        if not isinstance(attempts, list) or not all(isinstance(a, dict) for a in attempts):
+            raise ValueError("无效的 PanSou 读取记录")
+        # The union must contain each read and cannot exceed their combined capacity.
+        capacity = 0
+        for index, attempt in enumerate(attempts):
+            result = attempt.get("result")
+            if result not in ("ok", "partial"):
+                continue
+            low, high = (1, limit) if result == "ok" else (limit + 1, total)
+            if index == 0 and len(attempts) == 2:
+                # A supplementary read requires fewer than FEW raw links in the first response.
+                dropped = 0 if attempts[1].get("result") in ("ok", "partial") else info["dropped"]
+                high = min(high, FEW - 1 - dropped)
+            if low > min(total, high):
+                raise ValueError("PanSou 单次读取状态与去重统计不符")
+            capacity += high
+        if total > capacity:
+            raise ValueError("PanSou 去重统计超过各次读取的可能总数")
     if len(items) > (inputs.get("limit") or 1):
         raise ValueError("PanSou 回执条数超过上限")
     seen = set()

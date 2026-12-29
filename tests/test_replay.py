@@ -1,5 +1,6 @@
 """End-to-end rental tests. All identifiers are synthetic. No network is needed."""
 
+from copy import deepcopy
 import itertools
 import json
 import re
@@ -129,6 +130,85 @@ class RentalReplayTest(CliTestCase):
         for bad in (dict(fact, ref=[0, 2]), dict(fact, scope="image"), dict(fact, currency="USD"),
                     dict(fact, date="2026-12-01")):
             self.call("rank", *TODAY, data=dict(batch, facts=[bad]), fails=True)
+
+    def test_equivalent_timestamps_cannot_strand_a_saved_task(self):
+        first = receipt()["items"][0]
+        self.save("before", receipt())
+        before = self.call("export", *TASK)
+        for timestamp in ("2026-12-18T10:00:00.000+08:00", "2026-12-18T02:00:00Z",
+                          "2026-12-17T21:00:00-05:00"):
+            with self.subTest(timestamp=timestamp):
+                second = dict(first, observed_at=timestamp)
+                batch = {"schema": "rent-batch/1", "results": [receipt(items=[first, second])],
+                         "facts": [{"ref": [0, 0], "role": "owner"}, {"ref": [0, 1], "rent": 6000}]}
+                self.assertIn("摘录", self.call("rank", *TODAY, data=batch, fails=True))
+                self.assertIn("摘录", self.save("duplicate", batch, fails=True))
+        self.assertEqual(self.call("export", *TASK), before)
+        self.assertEqual(self.call("view", *TASK, *TODAY)["最近轮次"], "before")
+        later = dict(first, observed_at="2026-12-18T02:00:00.000001Z")
+        self.save("distinct", receipt(items=[first, later]))
+        rows = self.call("export", *TASK)["events"][-1]["rows"]
+        self.assertEqual({r["observed_at"] for r in rows},
+                         {first["observed_at"], "2026-12-18T02:00:00.000001+00:00"})
+        self.call("forget", *TASK, "--note", NOTE)
+        self.assertNotIn(NOTE, json.dumps(self.call("export", *TASK)))
+
+    def test_manual_observation_must_have_a_replayable_local_day(self):
+        self.save("before", [dict(BASE, observed_at="2026-12-17T16:00:00Z")])
+        before = self.call("export", *TASK)
+        for stamp in ("9999-12-31T23:30:00Z", "0001-01-01T00:00:00+12:00"):
+            with self.subTest(stamp=stamp):
+                self.assertIn("东八区", self.save("invalid", [dict(BASE, observed_at=stamp)], fails=True))
+        self.assertEqual(self.call("export", *TASK), before)
+        self.call("forget", *TASK, "--before", TODAY[1])
+        self.assertEqual(self.call("view", *TASK, *TODAY)["候选"][NOTE]["最近见到"], TODAY[1])
+
+    def test_only_the_local_day_needs_to_fit_in_the_calendar(self):
+        for stamp, day in (("0001-01-01T00:00:00+08:00", "0001-01-01"),
+                           ("0001-01-01T04:00:00+12:00", "0001-01-01"),
+                           ("9999-12-31T15:59:59.999999Z", "9999-12-31")):
+            with self.subTest(stamp=stamp):
+                self.save("edge", [dict(BASE, observed_at=stamp)])
+                backup = self.call("export", *TASK)
+                self.call("forget", *TASK, "--all")
+                self.call("import", *TASK, data=backup)
+                self.assertEqual(self.call("view", *TASK, *TODAY)["候选"][NOTE]["最近见到"], day)
+                self.call("forget", *TASK, "--all")
+
+    def test_old_split_annotations_on_the_same_excerpt_can_be_recovered(self):
+        # Different receipts may cite the same text. v1 could also produce both rows in
+        # one receipt when two timestamp spellings normalized to the same observation.
+        self.save("a", {"schema": "rent-batch/1", "results": [receipt(), receipt()],
+                        "facts": [{"ref": [0, 0], "role": "owner"}, {"ref": [1, 0], "rent": 6000}]})
+        saved = self.call("export", *TASK)
+        run = saved["events"][0]
+        first, second = run["coverage"]
+        first["refs"] = sorted(first["refs"] + second["refs"])
+        run["coverage"] = [first]
+        self.call("import", "--task", "old", data=saved, fails=True)
+        run["rules"] = "xhs-rent/1"
+        self.call("import", "--task", "old", data=saved)
+        self.assertEqual(self.call("export", "--task", "old"), saved)
+        note = self.call("view", "--task", "old", *TODAY)["候选"][NOTE]
+        self.assertEqual((note["role"], note["rent"]), ("owner", 6000))
+        self.call("forget", "--task", "old", "--note", NOTE)
+        self.assertNotIn(NOTE, json.dumps(self.call("export", "--task", "old")))
+
+    def test_import_requires_all_receipt_observations_to_be_referenced(self):
+        self.save("a", receipt())
+        saved = self.call("export", *TASK)
+        for rules in ("xhs-rent/1", "xhs-rent/2"):
+            for remove_entry in (False, True):
+                with self.subTest(rules=rules, remove_entry=remove_entry):
+                    invalid = deepcopy(saved)
+                    run = invalid["events"][0]
+                    run["rules"] = rules
+                    if remove_entry:
+                        run["coverage"].clear()
+                    else:
+                        run["coverage"][0]["refs"].clear()
+                    self.call("import", "--task", "copy", data=invalid, fails=True)
+        self.call("import", "--task", "copy", data=saved)
 
     def test_search_range_survives_export_until_sample_changes(self):
         material = {"action": "search", "query": "不保留搜索词", "limit": 2,
@@ -375,7 +455,9 @@ class RentalReplayTest(CliTestCase):
         current = self.call("export", *TASK)
         # Earlier versions stored no referral choice and always accepted tenant referrals.
         for event in current["events"]:
-            event.get("criteria", {}).pop("referrals", None)
+            if event["type"] == "run":
+                event["rules"] = "xhs-rent/1"
+                del event["criteria"]["referrals"]
         task = self.home / "default/xhs-rent/大冲.jsonl"
         task.write_text("".join(json.dumps(e, ensure_ascii=False, separators=(",", ":")) + "\n"
                                 for e in current["events"]), encoding="utf-8")
@@ -393,6 +475,19 @@ class RentalReplayTest(CliTestCase):
         after = self.call("view", *TASK, *TODAY, "--note", OTHER)
         self.assertEqual(after["规则排除"][OTHER]["follow_up"], "contacted")
         self.assertEqual(len(after["历史"]), 3)
+
+    def test_only_legacy_runs_can_omit_the_referral_choice(self):
+        self.save("a", [BASE], ACCEPT)
+        saved = self.call("export", *TASK)
+        for rules, field in (("xhs-rent/1", "budget"), ("xhs-rent/2", "budget"),
+                             ("xhs-rent/2", "referrals")):
+            with self.subTest(rules=rules, field=field):
+                invalid = deepcopy(saved)
+                run = invalid["events"][0]
+                run["rules"] = rules
+                del run["criteria"][field]
+                self.call("import", "--task", "copy", data=invalid, fails=True)
+        self.call("import", "--task", "copy", data=saved)
 
     def test_expiry_preserves_active_objects_and_their_context(self):
         b = dict(BASE, url="/explore/" + OTHER)
@@ -429,6 +524,91 @@ class RentalReplayTest(CliTestCase):
         data = self.call("export", *TASK)
         self.assertNotIn(OTHER, json.dumps(data))
         self.assertEqual(self.call("view", *TASK, *TODAY)["条件"]["budget"], 6500)
+
+    def test_forgetting_the_only_note_cannot_restore_superseded_filters(self):
+        self.save("a", [], "--budget", "7000", ACCEPT)
+        saved = self.save("b", receipt(), "--budget", "5000", "--owner-only")
+        self.call("feedback", *TASK, *TODAY, "--note", NOTE, "--action", "rejected", "--reason", "太远")
+        self.call("forget", *TASK, "--note", NOTE)
+        view = self.call("view", *TASK, *TODAY)
+        self.assertEqual((view["最近轮次"], view["条件"]), ("b", saved["条件"]))
+        self.assertEqual(view["上轮覆盖"]["动作"], [])
+        self.assertIn("无法核对", view["上轮覆盖"]["说明"])
+        backup = self.call("export", *TASK)
+        for deleted in (NOTE, "作者自称业主出租", "太远"):
+            self.assertNotIn(deleted, json.dumps(backup, ensure_ascii=False))
+        self.call("import", "--task", "copy", data=backup)
+        self.assertEqual(view, self.call("view", "--task", "copy", *TODAY))
+        # A stale retry must neither recreate the forgotten note nor change the filters.
+        self.save("b", receipt(), fails=True)
+        self.assertTrue(self.save("b", [])["重复导入"])
+        next_run = self.save("c", [dict(REFERRAL, rent=6100)])
+        self.assertEqual(next_run["条件"], saved["条件"])
+        self.assertEqual(next_run["变化"][0]["group"], "排除")
+
+    def test_retained_empty_search_does_not_describe_an_erased_round(self):
+        empty = next(r for r in json.loads((FIXTURES / "xhs-failures.json").read_text())
+                     if r["status"] == "empty")
+        hit = dict(empty, status="ok", attempts=[{"via": "host.browser", "result": "ok"}],
+                   items=[dict(receipt()["items"][0], scope="card")])
+        self.save("a", {"schema": "rent-batch/1", "results": [empty, hit]})
+        self.call("forget", *TASK, "--note", NOTE)
+        self.call("import", "--task", "copy", data=self.call("export", *TASK))
+        for args in (TASK, ("--task", "copy")):
+            self.assertIn("无法确认整轮", self.call("view", *args, *TODAY)["上轮覆盖"]["说明"])
+
+    def test_first_run_filters_survive_note_erasure_but_can_be_cleared(self):
+        saved = self.save("a", [BASE], "--budget", "5400", "--layout", "两房", ACCEPT)
+        for _ in range(2):
+            self.call("forget", *TASK, "--note", NOTE)
+        self.assertEqual(self.call("view", *TASK, *TODAY)["条件"], saved["条件"])
+        self.call("forget", *TASK, "--before", TODAY[1])
+        self.assertEqual(self.call("view", *TASK, *TODAY)["条件"], saved["条件"])
+        self.call("forget", *TASK, "--before", "2026-12-19")
+        self.call("view", *TASK, fails=True)
+
+    def test_expiry_after_erasure_keeps_backdated_filter_changes(self):
+        self.call("track", *TASK, "--today", "2026-12-19", "--run", "a",
+                  "--budget", "7000", ACCEPT, data=[BASE])
+        saved = self.save("b", [BASE], "--budget", "5000", "--owner-only")
+        self.call("forget", *TASK, "--note", NOTE)
+        self.call("forget", *TASK, "--before", "2026-12-19")
+        self.assertEqual(self.call("view", *TASK, *TODAY)["条件"], saved["条件"])
+        self.save("b", [BASE], fails=True)
+        self.assertEqual(self.save("c", [REFERRAL])["变化"][0]["group"], "排除")
+
+    def test_expiry_clears_unobserved_targets_from_a_retained_filter_snapshot(self):
+        failed = [r for r in json.loads((FIXTURES / "xhs-failures.json").read_text(encoding="utf-8"))
+                  if r["status"] in ("failed", "not_attempted")]
+        self.call("track", *TASK, "--today", "2026-12-19", "--run", "a",
+                  "--budget", "7000", ACCEPT, data=[])
+        saved = self.save("b", [receipt(), *failed], "--budget", "5000", "--owner-only")
+        self.call("forget", *TASK, "--note", NOTE)
+        self.assertEqual(len(self.call("view", *TASK, *TODAY)["上轮覆盖"]["动作"]), 2)
+        self.call("forget", *TASK, "--before", "2026-12-19")
+        view = self.call("view", *TASK, *TODAY)
+        self.assertEqual((view["条件"], view["上轮覆盖"]["动作"]), (saved["条件"], []))
+        backup = self.call("export", *TASK)
+        for entry in failed:
+            self.assertNotIn(entry["input"]["key"].split(":")[-1], json.dumps(backup))
+        self.call("import", "--task", "copy", data=backup)
+        self.assertEqual(self.call("view", "--task", "copy", *TODAY), view)
+
+    def test_expiry_keeps_failures_for_active_notes_without_reviving_expired_ones(self):
+        failed = next(r for r in json.loads((FIXTURES / "xhs-failures.json").read_text(encoding="utf-8"))
+                      if r["status"] == "failed")
+
+        def failure(ident):
+            return dict(failed, input={"key": "xiaohongshu:note:" + ident})
+
+        self.save("a", [failure(NOTE), failure(OTHER)])
+        self.save("b", [BASE, dict(BASE, url="/explore/" + OTHER)])
+        self.call("feedback", *TASK, "--today", "2026-12-19", "--note", NOTE, "--action", "contacted")
+        self.call("track", *TASK, "--today", "2026-12-19", "--run", "c", data=failure(OTHER))
+        self.call("forget", *TASK, "--before", "2026-12-19")
+        backup = self.call("export", *TASK)
+        self.assertNotIn(OTHER, json.dumps(backup))
+        self.assertEqual([c["target"] for e in backup["events"] for c in e.get("coverage", [])], [NOTE])
 
 
 if __name__ == "__main__":

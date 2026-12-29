@@ -7,12 +7,13 @@ Nothing here runs a tool or opens a connection. See hosts.md next to this file.
 """
 
 import re
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from core import market
 from core.coverage import DEFAULT_LIMIT
 
 SOURCE = "taobao"
+CITATION_TRACKING = {"ali_trackid", "ali_refid"}
 ACTIONS = ("search", "detail", "sku", "reviews", "cart")
 OPTIONAL_OPENCLI = ("sku", "cart")
 READ_WINDOWS = {("reviews", "opencli"): "first_page", ("cart", "opencli"): "loaded_rows"}
@@ -76,17 +77,23 @@ _READ = {
 }
 
 
+def _linked_target(url):
+    host, path, query = market.link(url)
+    if host in _SHORT:
+        raise ValueError("淘宝短链或推广链接需先在浏览器打开，再用跳转后的商品页链接")
+    if _PAGES.get(host) == path:
+        tmall = None if host == "h5.m.taobao.com" else host in _TMALL
+        return market.query_id(query, "id", "商品链接"), tmall, query
+
+
 def _target(value):
     """Return (item_id, tmall). `tmall` is True or False when a link shows it, else None."""
     if market.bare_id(value):
         return market.numeric_id(value, "淘宝商品 ID"), None
-    host, path, query = market.link(value)
-    if host in _SHORT:
-        raise ValueError("淘宝短链或推广链接需先在浏览器打开，再用跳转后的商品页链接")
-    if _PAGES.get(host) != path:
+    target = _linked_target(value)
+    if not target:
         raise ValueError("不是淘宝或天猫商品页链接，只接受 item.taobao.com、detail.tmall.com 等商品页")
-    tmall = None if host == "h5.m.taobao.com" else host in _TMALL
-    return market.query_id(query, "id", "商品链接"), tmall
+    return target[:2]
 
 
 def item_id(target):
@@ -96,6 +103,17 @@ def item_id(target):
 def canonical(ident, tmall=None):
     host = "detail.tmall.com" if tmall else "item.taobao.com"
     return f"https://{host}/item.htm?id={ident}"
+
+
+def citation_url(url, *, require_identity=False):
+    parts = urlsplit(url)
+    if _PAGES.get(parts.hostname) != parts.path:
+        return None
+    ident, tmall, query = _linked_target(url)
+    if require_identity and query.keys() - {"id", "skuId"}:
+        raise ValueError("无法确定淘宝商品或规格")
+    sku = market.query_id(query, "skuId") if "skuId" in query else None
+    return canonical(ident, tmall) + (f"&skuId={sku}" if sku else "")
 
 
 def _params(action, params):

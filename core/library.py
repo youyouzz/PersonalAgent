@@ -110,7 +110,9 @@ def scan(root):
             with os.scandir(folder) as found:
                 entries = sorted(found, key=lambda entry: entry.name)
         except OSError:
-            inv.skip(base or ".", "unreadable")
+            if not base:
+                raise LibraryError("无法扫描知识库根目录，请检查目录和读取权限") from None
+            inv.skip(base, "unreadable")
             continue
         for entry in entries:
             name = unicodedata.normalize("NFC", entry.name)

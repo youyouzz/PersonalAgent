@@ -1,5 +1,7 @@
 """Exercise recall, ingestion snapshots and audit together, always against temporary data."""
 
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
 import os
 from pathlib import Path
@@ -7,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from core import library
 
@@ -184,6 +187,44 @@ class RecallTest(unittest.TestCase):
         self.write("新笔记.md", "# 露营\n天幕\n")
         self.assertEqual(self.recall("search", "帐篷")["items"], [])
         self.assertEqual(self.recall("search", "天幕")["coverage"]["matches"], 1)
+
+    def test_root_scan_error_aborts_recall_and_preserves_snapshot(self):
+        with patch.object(sys, "path", sys.path.copy()):
+            from skills.collect.scripts.index import refresh
+            from skills.recall.scripts import recall
+
+        root, _, guide = library.locate(str(self.root))
+        refresh(root, guide, write=True)
+        index = self.root / library.INDEX_NAME
+        initial = index.read_bytes()
+        with patch.object(library.os, "scandir", side_effect=OSError(root)):
+            with self.assertRaises(library.LibraryError):
+                library.scan(root)
+            for write in (False, True):
+                with self.assertRaises(library.LibraryError):
+                    refresh(root, guide, write)
+            err, out = io.StringIO(), io.StringIO()
+            with redirect_stderr(err), redirect_stdout(out), self.assertRaises(SystemExit) as exit_code:
+                recall.main(["search", "火车", "--library", root])
+            self.assertEqual(exit_code.exception.code, 2)
+            self.assertFalse(out.getvalue())
+            self.assertIn("根目录", err.getvalue())
+            self.assertNotIn(root, err.getvalue())
+        self.assertEqual(index.read_bytes(), initial)
+
+    def test_subdirectory_scan_error_keeps_other_results_with_a_gap(self):
+        scandir = os.scandir
+
+        def scan_folder(path):
+            if Path(path).name == "计划":
+                raise PermissionError(path)
+            return scandir(path)
+
+        with patch.object(library.os, "scandir", side_effect=scan_folder):
+            inv = library.scan(str(self.root))
+        self.assertEqual(library.missing(inv), [{"path": "计划", "reason": "unreadable"}])
+        self.assertIn("其他/装备.md", inv.files)
+        self.assertNotIn("计划/火车.md", inv.files)
 
     def test_skips_unsafe_paths_and_blocks_partial_overwrite(self):
         self.cli("--write", script=REFRESH)

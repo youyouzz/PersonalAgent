@@ -10,7 +10,7 @@ import re
 
 from core import market
 from core.platforms import adapter, timestamp
-from core.receipts import fingerprint
+from core.receipts import checked_results, fingerprint
 
 DEFAULT_MARKETS = ("taobao", "pinduoduo")
 WHOLESALE = "1688"
@@ -314,9 +314,55 @@ def assess(row):
     return result
 
 
+def _check_xhs_reading(batch):
+    """Replay each note against its own excerpts, including reads with no excerpt."""
+    coverage, reading = batch.get("coverage", []), batch.get("reading", [])
+    if not isinstance(coverage, list) or not all(isinstance(c, dict) for c in coverage):
+        raise ValueError("无效的覆盖信息")
+    entries = [c for c in coverage if c.get("source") == "xiaohongshu"
+               or {"reading_refs", "requested_parts", "covered_parts"}.intersection(c)]
+    if not entries:
+        return
+    from sources.xiaohongshu import xhs_source as xhs
+    if not isinstance(reading, list) or not all(isinstance(r, dict) for r in reading):
+        raise ValueError("无效的阅读材料")
+    used = set()
+    window = ("returned", "stop_reason", "limit")
+    fields = {"source", "action", "status", "via", "missing", "error"}
+    history = {"attempts", "reading_refs", *xhs.PART_FIELDS}
+
+    def replay(entry):
+        if not fields <= entry.keys() or entry.keys() - fields - history - {"target", *window}:
+            raise ValueError("小红书覆盖字段有误")
+        if not history.intersection(entry):
+            # Old shopping drafts preserve action order but have no attempt history or part claims.
+            return entry
+        refs = entry.get("reading_refs")
+        if (not isinstance(refs, list) or any(type(i) is not int or not 0 <= i < len(reading) for i in refs)
+                or len(set(refs)) != len(refs) or used.intersection(refs)):
+            raise ValueError("小红书摘录引用无效或重复")
+        used.update(refs)
+        items = []
+        for i in refs:
+            item = dict(reading[i])
+            if item.pop("source", None) != xhs.SOURCE:
+                raise ValueError("引用的摘录来自其他平台")
+            item.setdefault("source_time", None)
+            items.append(item)
+        receipt = xhs.rebuild_receipt(entry, items, target=entry.get("target"), error=entry["error"],
+                                      coverage={k: entry[k] for k in window if k in entry} or None)
+        return xhs.validate_result(receipt)
+
+    list(checked_results(entries, {xhs.SOURCE: (replay, xhs.BLOCK)}))
+    if all("reading_refs" in c for c in entries) and any(
+            item.get("source") == xhs.SOURCE and i not in used for i, item in enumerate(reading)):
+        raise ValueError("小红书摘录缺少对应回执")
+
+
 def compare(batch):
     if not isinstance(batch, dict) or batch.get("schema") != "shopping-batch/1" or not isinstance(batch.get("offers"), list):
         raise ValueError("需要 shopping-batch/1 或来源回执数组")
+    _check_xhs_reading(batch)
     offers, pending = {}, []
     groups = defaultdict(list)
     for row in batch["offers"]:

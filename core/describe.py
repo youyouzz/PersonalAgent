@@ -7,15 +7,12 @@ spends quota, live in the adapter's `DESCRIBE` table. `login` states what a path
 whether the user is signed in now.
 """
 
-from importlib import import_module
-
-from core import content, market, platforms, video
+from core import content, market, video
+from core.adapters import ALL_SOURCES as SOURCES, SOURCES as STANDARD_SOURCES, adapter
+from core.errors import EXECUTABLES
 from core.coverage import DEFAULT_LIMIT
 
 SCHEMA = "source-describe/1"
-# Sources outside the shared adapter boundary keep their description next to their own code.
-OWN_DESCRIPTION = {"xiaohongshu": "sources.xiaohongshu.description"}
-SOURCES = (*OWN_DESCRIPTION, *platforms.SOURCES)
 LOGIN = ("required", "may_wall", "none", "unknown")
 ACCOUNT = ("browser", "credential", "none")
 LOGIN_NOTE = ("login 是路径要求，不是当前登录状态。required 需已登录，may_wall 可能遇登录墙，"
@@ -34,12 +31,12 @@ _CAPTIONS_ONLY = "只读已有字幕，不读简介、评论或弹幕，不播�
 
 
 def actions(source):
-    return tuple(_module(source).ACTIONS)
+    return tuple(adapter(source).ACTIONS)
 
 
 def describe(source, action):
     """Return a JSON-serializable description of one action of one registered source."""
-    module = _module(source)
+    module = adapter(source)
     if action not in module.ACTIONS:
         raise ValueError(f"{source} 只开放动作 {', '.join(module.ACTIONS)}")
     meta = module.DESCRIBE
@@ -62,14 +59,6 @@ def describe(source, action):
         out["about"] = about
     out["example"] = {"params": dict(meta["example"][action])}
     return out
-
-
-def _module(source):
-    if source in OWN_DESCRIPTION:
-        return import_module(OWN_DESCRIPTION[source])
-    if source in platforms.SOURCES:
-        return platforms.adapter(source)
-    raise ValueError("未登记的平台：" + "、".join(SOURCES))
 
 
 def _is_video(module):
@@ -141,7 +130,7 @@ def _paths(source, module, action, meta, scope, parts):
         spec.update(meta.get("action_paths", {}).get(action, {}).get(via, {}))
         quota = spec.pop("quota", None)
         quota = quota.get(action) if isinstance(quota, dict) else quota
-        if source in platforms.SOURCES and (via in platforms.EXECUTABLES or via in readers):
+        if source in STANDARD_SOURCES and (via in EXECUTABLES or via in readers):
             runner = "agent"
         else:
             runner = "user" if via == "manual" else "host"

@@ -9,7 +9,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from core import platforms, web_search
-from core.catalog import load
+from core.catalog import read_catalog
 from core.receipts import checked_results
 
 WEB = web_search.VIA
@@ -26,6 +26,20 @@ PREFERENCES = {
     "personal": (), "offline": (),
 }
 GAPS = ("empty", "missing", "failed", "blocked")
+# Anonymous reads this machine can make itself. Everything else stays with the host or skill.
+DIRECT = ("wikidata", "pansou")
+
+
+def validate_sources(sources):
+    """Check search policy against the full catalog supplied by the offline doctor."""
+    declared = set(sources["skills"]["search"]["sources"])
+    preferred = {name for policy in PREFERENCES.values() for name in policy if name != WEB}
+    missing = (preferred | set(DIRECT)) - declared
+    if missing:
+        raise ValueError("search 策略引用了未声明的来源 " + "、".join(sorted(missing)))
+    for name in sorted(declared):
+        if "search" not in sources["sources"][name]["actions"]:
+            raise ValueError(f"search 声明的来源 {name} 不支持 search 动作")
 
 
 def _first(source, intent, params, have, local, site):
@@ -55,8 +69,9 @@ def plan(query=None, *, intent="web", have=(), only=None, limit=5, tried=(), gap
     if skill_site is not None and (intent != "skill" or skill_site not in SKILL_SITES):
         raise ValueError("--skill-site 仅用于 skill 意图，须指定支持的技能站点")
     site = skill_site or SITES.get(intent)
+    allowed = {WEB, *read_catalog()["skills"]["search"]["sources"]}
     if only is not None:
-        if only != WEB and only not in load()["skills"]["search"]["sources"]:
+        if only not in allowed:
             raise ValueError("未登记的搜索来源")
         if site and only not in policy:
             raise ValueError("指定来源无法限定该站点")
@@ -65,7 +80,7 @@ def plan(query=None, *, intent="web", have=(), only=None, limit=5, tried=(), gap
     if gap and (not tried or gap not in GAPS):
         raise ValueError("补搜须指明已经查过的来源和实际缺口")
     if tried:
-        if not tried <= set(policy):
+        if not tried <= set(policy) & allowed:
             raise ValueError("已查来源不属于本次检索范围")
         if not gap:
             return dict(out, stop="no_gap")
@@ -73,8 +88,10 @@ def plan(query=None, *, intent="web", have=(), only=None, limit=5, tried=(), gap
             return dict(out, stop="source_fixed" if only else "budget_exhausted")
     params = web_search.search_input("search", {"query": query, "limit": limit})
     paths = [v for v in platforms.capabilities(have) if v != "manual"]
+    if not paths:
+        return dict(out, stop="NO_ROUTE")
     for source in policy:
-        if source in tried:
+        if source in tried or source not in allowed:
             continue
         step = _first(source, intent, params, paths, local, site)
         if step:
@@ -82,10 +99,6 @@ def plan(query=None, *, intent="web", have=(), only=None, limit=5, tried=(), gap
                         reason="explicit" if only else "gap" if gap else
                         "primary" if source == policy[0] else "unavailable")
     return dict(out, stop="NO_ROUTE")
-
-
-# Anonymous reads this machine can make itself. Everything else stays with the host or skill.
-DIRECT = ("wikidata", "pansou")
 
 
 def run(**options):
@@ -126,7 +139,7 @@ def merge(results):
             urls = [row["url"] for row in receipt["items"]]
             attempts.append({k: receipt[k] for k in ("source", "status", "coverage", "missing", "error")})
         for url in urls:
-            observed = links.setdefault(web_search.canonical_url(url), [])
+            observed = links.setdefault(web_search.canonical_url(url, require_identity=True), [])
             if index not in observed:
                 observed.append(index)
     return {"schema": "search-links/1", "observations": attempts,

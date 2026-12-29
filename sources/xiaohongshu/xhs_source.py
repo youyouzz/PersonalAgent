@@ -33,9 +33,20 @@ WRITE_ACTIONS = frozenset((
 VIAS = ("host.browser", "host.vision", "manual", "opencli")
 # Paths in one group share a failure: vision reads the host page.
 GROUP = {"host.browser": "host", "host.vision": "host", "manual": "manual", "opencli": "opencli"}
+# Only unscoped v1 archives used these retired readers. Agent Reach invoked OpenCLI.
+_ARCHIVE_GROUP = {**GROUP, "mcp": "mcp", "agent-reach": "opencli"}
+ARCHIVE_VIAS = tuple(_ARCHIVE_GROUP)
 STATUSES = ("ok", "partial", "empty", "blocked", "failed", "not_attempted")
 RESULTS = ("ok", "partial", "empty", "blocked", "failed")
 PARTS = {"search": ("results",), "read": ("body", "author_replies", "images", "share_link")}
+# Automatic readers in route order. Manual material can supply any part.
+PREFERENCE = {
+    "results": ("opencli", "host.browser", "host.vision"),
+    "body": ("opencli", "host.browser", "host.vision"),
+    "author_replies": ("opencli", "host.browser", "host.vision"),
+    "images": ("host.vision",),
+    "share_link": ("host.browser",),
+}
 SCOPES = {"search": {"card": "results"},
           "read": {"body": "body", "author_reply": "author_replies", "image": "images"}}
 SORTS = ("latest", "comprehensive")
@@ -46,9 +57,10 @@ FINAL = frozenset(("NOT_FOUND", "BAD_INPUT", "POLICY_DENIED"))
 NOT_RUN = frozenset(("NO_ROUTE", "SKIPPED", "SOURCE_STOPPED", "POLICY_DENIED"))
 CODES = BLOCK | FALLBACK | FINAL | NOT_RUN
 
+PART_FIELDS = ("requested_parts", "covered_parts")
 TOP_KEYS = ("schema", "source", "action", "input", "via", "status", "attempts", "items",
-            "missing", "error", "coverage")
-OPTIONAL_KEYS = ("input", "coverage")
+            "missing", "error", *PART_FIELDS, "coverage")
+OPTIONAL_KEYS = ("input", *PART_FIELDS, "coverage")
 # A read receipt counts excerpts, never a whole note or thread, so its window stays unknown.
 # A search may stop at the requested limit, or the host may state that it cut the list short.
 STOP_REASONS = {"search": ("unknown", "user_limit", "host_cutoff"), "read": ("unknown",)}
@@ -273,9 +285,8 @@ def _string_list(value, allowed, where, empty=True):
         raise ValueError(where + " 须为字符串数组")
     if len(set(value)) != len(value):
         raise ValueError(where + " 不能重复")
-    unknown = [v for v in value if v not in allowed]
-    if unknown:
-        raise ValueError(f"{where} 不认识 {', '.join(unknown)}")
+    if any(v not in allowed for v in value):
+        raise ValueError(f"{where} 只能包含 {'/'.join(allowed)}")
     if not empty and not value:
         raise ValueError(where + " 不能为空")
     return list(value)
@@ -287,13 +298,18 @@ def _code(value, where="code"):
     return value
 
 
-def _attempt(raw, *, material=False):
-    keys = ("via", "result", "code")
+def _can_read(via, part):
+    return via == "manual" or via in PREFERENCE[part]
+
+
+def _attempt(raw, *, action=None, material=False, vias=VIAS):
+    # Legacy receipts carry no part information. Never reconstruct it from excerpts.
+    keys = ("via", "result", "code") if action is None else ("via", "result", "code", "parts")
     if material:
-        _fields(raw, keys + ("parts", "items"), ("via", "result"), "材料 attempts 条目")
+        _fields(raw, keys + ("items",), ("via", "result"), "材料 attempts 条目")
     else:
-        _fields(raw, keys, ("via", "result"), "attempts 条目")
-    if raw["via"] not in VIAS:
+        _fields(raw, keys, [k for k in keys if k != "code"], "attempts 条目")
+    if raw["via"] not in vias:
         raise ValueError("attempts.via 不在允许的访问路径中")
     if raw["result"] not in RESULTS:
         raise ValueError("attempts.result 须为 " + "/".join(RESULTS))
@@ -308,23 +324,38 @@ def _attempt(raw, *, material=False):
             raise ValueError("只有失败、受阻或中途中断的部分结果可以带 code")
     if code is not None:
         row["code"] = code
+    if action is not None:
+        result, via = row["result"], row["via"]
+        parts = _string_list(raw.get("parts", ["results"] if result == "empty" else []),
+                             PARTS[action], "attempts.parts")
+        if result in ("blocked", "failed") and parts:
+            raise ValueError("失败或受阻的尝试不能声称读完某部分")
+        if result == "ok" and not parts:
+            raise ValueError("ok 尝试须在 parts 中写明读完了哪些部分")
+        if result == "empty" and (parts != ["results"] or via == "opencli"):
+            raise ValueError("只有明确核实搜索结果的宿主或用户才能确认零条")
+        if via == "opencli" and "author_replies" in parts:
+            raise ValueError("OpenCLI 评论样本不能证明读完了 author_replies，保留摘录并标 partial")
+        if any(not _can_read(via, part) for part in parts):
+            raise ValueError("attempts.parts 超出该路径的读取能力")
+        row["parts"] = [p for p in PARTS[action] if p in parts]
     return row
 
 
-def _check_attempts(attempts, action):
+def _check_attempts(attempts, action, groups):
     if len(attempts) > MAX_ATTEMPTS:
         raise ValueError(f"单个动作最多记录 {MAX_ATTEMPTS} 次尝试")
     replaced, failed_groups = 0, set()
     for i, attempt in enumerate(attempts):
         code, last = attempt.get("code"), i == len(attempts) - 1
-        if GROUP[attempt["via"]] in failed_groups:
+        if groups[attempt["via"]] in failed_groups:
             raise ValueError("失败过的路径或共用底层工具的路径不能在本动作中再用")
         if i and "code" in attempts[i - 1]:
             replaced += 1
             if replaced > 1:
                 raise ValueError("临时故障后最多只能换一次路径")
         if code:
-            failed_groups.add(GROUP[attempt["via"]])
+            failed_groups.add(groups[attempt["via"]])
         if not last and (code in BLOCK or code in FINAL):
             raise ValueError("登录、验证、限流或不可恢复错误之后不能继续尝试")
         if not last and attempt["result"] == "empty":
@@ -384,6 +415,45 @@ def _input(raw, action, items):
     return {"query": _query(raw["query"]), "sort": sort, "limit": limit}
 
 
+def _read_scope(data, action, *, archived):
+    allowed = PARTS[action]
+    if not isinstance(data.get("attempts"), list):
+        raise ValueError("attempts 须为数组")
+    has_parts = any(k in data for k in PART_FIELDS)
+    vias = ARCHIVE_VIAS if archived else VIAS
+    attempts = [_attempt(a, action=action if has_parts else None, vias=vias) for a in data["attempts"]]
+    _check_attempts(attempts, action, _ARCHIVE_GROUP if archived else GROUP)
+    via = _string_list(data.get("via"), vias, "via")
+    used = set(_paths(attempts))
+    if "agent-reach" in used:
+        used.add("opencli")
+    if set(via) != used:
+        raise ValueError("via 须列出全部尝试过的路径")
+    missing = _string_list(data.get("missing"), allowed, "missing")
+    report = {"via": via, "attempts": attempts, "missing": [p for p in allowed if p in missing]}
+    if not has_parts:
+        return report
+    requested = _string_list(data.get("requested_parts"), allowed, "requested_parts", empty=False)
+    covered = _string_list(data.get("covered_parts"), allowed, "covered_parts")
+    if set(covered) != {p for attempt in attempts for p in attempt["parts"]}:
+        raise ValueError("covered_parts 与各次尝试读完的部分不一致")
+    if set(covered) - set(requested) or set(requested) - set(covered) != set(missing):
+        raise ValueError("请求部分、已读部分与缺项不一致")
+    return dict(report, requested_parts=[p for p in allowed if p in requested],
+                covered_parts=[p for p in allowed if p in covered])
+
+
+def _check_excerpts(result):
+    requested, covered = result["requested_parts"], result["covered_parts"]
+    scopes = {SCOPES[result["action"]][item["scope"]] for item in result["items"]}
+    if "body" in covered and "body" not in scopes:
+        raise ValueError("读到正文须至少摘录一条 body")
+    for part in scopes - set(covered):
+        if part not in requested or not any(a["result"] == "partial" and _can_read(a["via"], part)
+                                            for a in result["attempts"]):
+            raise ValueError("摘录与请求或尝试的读取范围不一致")
+
+
 def validate_result(data, *, now=None):
     """Check a source-result/1 receipt strictly and return its canonical form.
 
@@ -393,6 +463,15 @@ def validate_result(data, *, now=None):
     `coverage` is optional so older receipts still pass. When present it must agree with
     the checked receipt and may not claim more than Xiaohongshu material can show.
     """
+    return _validate_result(data, now=now, archived=False)
+
+
+def validate_archived_result(raw, *, now=None):
+    """Recheck an old rental receipt without enabling its readers for live use."""
+    return _validate_result(raw, now=now, archived=True)
+
+
+def _validate_result(data, *, now, archived):
     now = _now(now)
     _fields(data, TOP_KEYS, [k for k in TOP_KEYS if k not in OPTIONAL_KEYS], "回执")
     if data["schema"] != SCHEMA or data["source"] != SOURCE:
@@ -401,22 +480,22 @@ def validate_result(data, *, now=None):
     status = data["status"]
     if status not in STATUSES:
         raise ValueError("status 须为 " + "/".join(STATUSES))
-    if not isinstance(data["attempts"], list) or not isinstance(data["items"], list):
-        raise ValueError("attempts 和 items 须为数组")
-    attempts = [_attempt(a) for a in data["attempts"]]
-    _check_attempts(attempts, action)
+    # The old format did not persist which parts of a request each attempt completed.
+    archived = archived and not any(k in data for k in PART_FIELDS)
+    scope = _read_scope(data, action, archived=archived)
+    attempts, via, missing = scope["attempts"], scope["via"], scope["missing"]
+    if not isinstance(data["items"], list):
+        raise ValueError("items 须为数组")
     items = [_item(i, action, now) for i in data["items"]]
     if len(items) > MAX_ITEMS[action]:
         raise ValueError(f"{action} 回执最多 {MAX_ITEMS[action]} 条摘录")
-    if len({tuple(i.values()) for i in items}) != len(items):
+    # Old rental logs can have separate facts for excerpts whose timestamps
+    # became identical on save. Their coverage counts the original references.
+    if not (archived and action == "read") and len({tuple(i.values()) for i in items}) != len(items):
         raise ValueError("items 有完全重复的条目")
     if action == "search" and len({i["key"] for i in items}) != len(items):
         raise ValueError("search 中同一笔记只应出现一次")
     inputs = _input(data.get("input"), action, items)
-    via = _string_list(data["via"], VIAS, "via")
-    if set(via) != set(_paths(attempts)):
-        raise ValueError("via 须列出全部尝试过的路径")
-    missing = _string_list(data["missing"], PARTS[action], "missing")
     error = data["error"]
     if error is not None:
         _fields(error, ("code",), ("code",), "error")
@@ -433,6 +512,12 @@ def validate_result(data, *, now=None):
             raise ValueError("除 not_attempted 外须记录至少一次尝试")
         if code != attempts[-1].get("code"):
             raise ValueError("error 须与最后一次尝试的 code 一致")
+        if not archived and status == "ok" and not any(a["result"] == "ok" for a in attempts):
+            # Failed paths contribute nothing. Partial reads can complement one another
+            # only when they actually cover different portions of the request.
+            parts = [a.get("parts") for a in attempts if a.get("parts")]
+            if not parts or any(p == scope["requested_parts"] for p in parts):
+                raise ValueError("仅部分读取的尝试不能标为全部读完")
         rules = {
             "ok": items and not missing and not code,
             "partial": (items and (missing or code)) or (not items and missing and not code),
@@ -447,10 +532,28 @@ def validate_result(data, *, now=None):
         raise ValueError("确认零结果的尝试只能出现在 empty 回执中")
     result = {"schema": SCHEMA, "source": SOURCE, "action": action, "input": inputs,
               "via": via, "status": status, "attempts": attempts, "items": items,
-              "missing": [p for p in PARTS[action] if p in missing], "error": error}
+              "missing": missing, "error": error}
+    if "requested_parts" in scope:
+        result.update({k: scope[k] for k in PART_FIELDS})
+        _check_excerpts(result)
     if "coverage" in data:
         result["coverage"] = _coverage(result, data["coverage"])
     return result
+
+
+def rebuild_receipt(summary, items, *, target, error, coverage):
+    """Rebuild a receipt for validation from saved excerpts. Search terms are never required."""
+    if (target is None) != (summary["action"] == "search"):
+        raise ValueError("无效的动作目标")
+    inputs = {"query": "未留存"} if target is None else {"key": target}
+    receipt = {"schema": SCHEMA, "source": SOURCE, "input": inputs, "items": items, "error": error}
+    receipt.update({k: summary[k] for k in ("action", "status", "via", "attempts", "missing",
+                                           *PART_FIELDS) if k in summary})
+    if coverage is not None:
+        receipt["coverage"] = coverage
+        if target is None and isinstance(coverage, dict) and "limit" in coverage:
+            inputs["limit"] = coverage["limit"]
+    return receipt
 
 
 def _coverage(result, raw):
@@ -458,6 +561,8 @@ def _coverage(result, raw):
     from core.coverage import validate_coverage
     validate_coverage(dict(result, coverage=raw))
     reason = raw["stop_reason"]
+    if reason == "host_cutoff" and result.get("covered_parts"):
+        raise ValueError("宿主截断的搜索不能标为已读完 results")
     if result["status"] in ("ok", "partial"):
         if reason not in STOP_REASONS[result["action"]]:
             raise ValueError(f"小红书 {result['action']} 的读取停止原因不能是 {reason}，"
@@ -493,22 +598,14 @@ def _material_input(material, action):
 
 
 def _material_attempt(raw, action):
-    attempt = _attempt(raw, material=True)
+    attempt = _attempt(raw, action=action, material=True)
     result = attempt["result"]
-    parts = _string_list(raw.get("parts", ["results"] if result == "empty" else []),
-                         PARTS[action], "parts")
-    if attempt["via"] == "opencli" and "author_replies" in parts:
-        raise ValueError("OpenCLI 评论样本不能证明读完了 author_replies，保留摘录并标 partial")
     entries = raw.get("items", [])
     if not isinstance(entries, list):
         raise ValueError("材料 attempts.items 须为数组")
     if result in ("blocked", "failed", "empty") and entries:
         raise ValueError("失败、受阻或零结果的尝试不能带摘录")
-    if result in ("blocked", "failed") and parts:
-        raise ValueError("失败或受阻的尝试不能声称读完某部分")
-    if result == "ok" and not parts:
-        raise ValueError("ok 尝试须在 parts 中写明读完了哪些部分")
-    return attempt, parts, entries
+    return attempt, entries
 
 
 def _material_item(entry, action, inputs, seen):
@@ -533,11 +630,14 @@ def _collect_attempts(rows, action, inputs, seen):
     attempts, items, covered = [], [], set()
     cards = set()
     for raw in rows:
-        attempt, parts, entries = _material_attempt(raw, action)
+        attempt, entries = _material_attempt(raw, action)
         for entry in entries:
             item = _material_item(entry, action, inputs, seen)
             scope = item["scope"]
-            if SCOPES[action][scope] not in parts and attempt["result"] != "partial":
+            part = SCOPES[action][scope]
+            if not _can_read(attempt["via"], part):
+                raise ValueError(f"{scope} 摘录超出该路径的读取能力")
+            if part not in attempt["parts"] and attempt["result"] != "partial":
                 raise ValueError(f"{scope} 摘录对应的部分未列入该尝试的 parts")
             if action == "search":
                 if item["key"] in cards:
@@ -546,10 +646,8 @@ def _collect_attempts(rows, action, inputs, seen):
             elif item in items:
                 continue
             items.append(item)
-        covered.update(parts)
+        covered.update(attempt["parts"])
         attempts.append(attempt)
-    if "body" in covered and not any(i["scope"] == "body" for i in items):
-        raise ValueError("读到正文须至少摘录一条 body")
     return attempts, items, covered
 
 
@@ -591,12 +689,15 @@ def normalize(material, *, now=None):
     truncated = material.get("truncated", False)
     if truncated:
         covered.discard("results")
+        for attempt in attempts:
+            if attempt["result"] in ("ok", "partial"):
+                attempt.update(result="partial", parts=[])
     missing = [p for p in PARTS[action] if p in need and p not in covered]
     status, error = _outcome(material, attempts, items, missing)
     result = validate_result({
         "schema": SCHEMA, "source": SOURCE, "action": action, "input": inputs, "via": _paths(attempts),
         "status": status, "attempts": attempts, "items": items, "missing": missing,
-        "error": error}, now=now)
+        "error": error, "requested_parts": need, "covered_parts": list(covered)}, now=now)
     result["coverage"] = _material_coverage(result, truncated)
     return result
 
@@ -685,6 +786,8 @@ def main(argv=None):
         elif args.command == "describe":
             from core.platforms import describe_action
             result = describe_action(SOURCE, args.action)
+            if args.action == "search":
+                result["params"]["sort"]["default"] = SORTS[0]
         else:
             from sources.xiaohongshu import xhs_tools as tools
             if args.command == "route":

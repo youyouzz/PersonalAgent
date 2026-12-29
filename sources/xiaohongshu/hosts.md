@@ -93,7 +93,7 @@ echo '<回执 JSON>' | python3 -B xhs_source.py validate
 |---|---|
 | `action` | `search` 或 `read` |
 | `url` 或 `key` | 读帖时必填其一。链接只用来取笔记 ID，`xsec_token` 等参数不会进入回执 |
-| `query` `sort` `limit` | 搜索时填写。`sort` 为 `latest` 或 `comprehensive` |
+| `query` `sort` `limit` | 搜索时填写。独立命令默认 `latest`，跨平台检索计划默认 `comprehensive` |
 | `observed_at` | 看到内容的时间，须带时区。省略时取当前北京时间 |
 | `need` | 本次要读的部分，省略即全部 |
 | `attempts[].via` `result` `code` | 每次尝试的路径和结果。`result` 为 `ok`、`partial`、`empty`、`blocked`、`failed`。失败、受阻时须填 `code` |
@@ -158,7 +158,11 @@ out=$(opencli xiaohongshu comments "$URL" --limit 20 --with-replies true -f json
 printf '%s' "$out" | python3 -B xhs_source.py opencli-attempt comments --exit-code "$code" --author-id "$AUTHOR_ID" --excerpt '原业主可以另签'
 ```
 
-`coverage.returned` 在搜索时数笔记卡片，读帖时数保留的摘录。搜索时宿主可在材料顶层写 `"truncated": true` 报告截断。少于上限不能推断到底，读到笔记摘录时的停止原因按未知处理，另看 `missing` 和 `error`。
+新回执保留本次请求的 `requested_parts`、每次核实的 `attempts[].parts` 和合并后的 `covered_parts`。`missing` 列出请求中未核实的部分。只填写本次请求范围内的部分和摘录。旧回执缺少这组字段时，核实范围未知，不能从缺项为空或摘录条数反推。
+
+例如只要求正文时，`requested_parts` 和 `covered_parts` 都可以是 `["body"]`。另行核对了作者回复并确认没有回复时，两者都应写 `["body", "author_replies"]`。两次都可以只有一条正文摘录。仅凭没有回复摘录，不能判断作者没有回复。
+
+`coverage.returned` 在搜索时数笔记卡片，读帖时数保留的摘录。搜索时宿主可在材料顶层写 `"truncated": true` 报告截断。截断的搜索保留卡片，尝试记作 `partial`，`results` 仍是缺项。少于上限不能推断到底，读到笔记摘录时的停止原因按未知处理，另看 `missing` 和 `error`。
 
 OpenCLI 评论只用来摘作者回复，不能证明读全。它的 JSON 只有评论行，没有评论总数、是否还有更多或滚动停滞的信号，上游最多在标准错误里警告。少于 `--limit` 条也可能是加载停滞，楼中楼只展开有限几轮，纯图片评论连同其下回复都会被跳过。因此转换结果固定为 `partial`，`parts` 为空，只保留与作者 ID 相符且能在原文找到的摘录，`author_replies` 留在缺项。没有评论、总数读不出和只有纯图片评论时都返回空列表，记为 `NO_CONTENT`。
 
@@ -227,8 +231,9 @@ OpenCLI 超时后换浏览器补读：
 {"schema": "source-result/1", "source": "xiaohongshu", "action": "read",
  "input": {"key": "xiaohongshu:note:000000000000000000000001"},
  "via": ["opencli", "host.browser"], "status": "partial",
- "attempts": [{"via": "opencli", "result": "failed", "code": "TIMEOUT"},
-              {"via": "host.browser", "result": "ok"}],
+ "requested_parts": ["body", "images"], "covered_parts": ["body"],
+ "attempts": [{"via": "opencli", "result": "failed", "code": "TIMEOUT", "parts": []},
+              {"via": "host.browser", "result": "ok", "parts": ["body"]}],
  "items": [{"key": "xiaohongshu:note:000000000000000000000001",
             "observed_at": "2026-12-18T10:05:00+08:00", "source_time": "2026-12-17",
             "scope": "body", "excerpt": "更正月租为5400元，固定月费另收100元"}],

@@ -1,10 +1,11 @@
 """Pinduoduo. OpenCLI exposes H5 search only. A host must verify the selected offer."""
 
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from core import market
 
 ACTIONS = ("search", "detail", "reviews")
+CITATION_TRACKING = {"share_uid"}
 READ_WINDOWS = {("search", "opencli"): "first_screen"}
 LIMITS = {"search": 20, "detail": None, "reviews": 20}
 SCOPE = {"search": "card", "detail": "detail", "reviews": "review"}
@@ -35,6 +36,7 @@ DESCRIBE = {
               "reviews": "空列表只表示没读到，不代表没有评价或差评"},
 }
 BASE = "https://mobile.yangkeduo.com/"
+_PAGE = ("mobile.yangkeduo.com", "/goods.html")
 INSTRUCTIONS = {
     "search": "只读前 {limit} 张卡片，分开记录展示价、券后标签和券前拼单价。",
     "detail": "核对所选规格、参数表、单买或拼单、价格条件和运费。只读当前可见信息。",
@@ -42,17 +44,31 @@ INSTRUCTIONS = {
 }
 
 
+def _linked_id(url, *, require_identity=False):
+    host, path, query = market.link(url)
+    if (host, path) == _PAGE:
+        if require_identity and query.keys() - {"goods_id"}:
+            raise ValueError("无法确定拼多多商品或规格")
+        return market.query_id(query, "goods_id")
+
+
 def item_id(target):
     if market.bare_id(target):
         return market.numeric_id(target)
-    host, path, query = market.link(target)
-    if host != "mobile.yangkeduo.com" or path != "/goods.html":
+    ident = _linked_id(target)
+    if not ident:
         raise ValueError("请提供拼多多商品编号或跳转后的 mobile.yangkeduo.com/goods.html 原链接")
-    return market.query_id(query, "goods_id")
+    return ident
 
 
 def canonical(ident):
     return BASE + "goods.html?goods_id=" + ident
+
+
+def citation_url(url, *, require_identity=False):
+    parts = urlsplit(url)
+    if (parts.hostname, parts.path) == _PAGE:
+        return canonical(_linked_id(url, require_identity=require_identity))
 
 
 def _params(action, params):

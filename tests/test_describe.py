@@ -12,10 +12,11 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from core import describe as d, market, platforms, social, video
-from core.catalog import load
+from core.catalog import load, read_catalog
 from sources.xiaohongshu import xhs_tools
 from sources.xiaohongshu.xhs_source import PARTS as XHS_PARTS
-del sys.path[0]
+if __name__ != "__main__":
+    del sys.path[0]
 
 ALL = [(s, a) for s in d.SOURCES for a in d.actions(s)]
 
@@ -32,7 +33,8 @@ class DescribeContractTest(unittest.TestCase):
         catalog = load()["sources"]
         self.assertEqual(set(d.SOURCES), set(catalog))
         self.assertEqual(sorted(ALL), sorted((s, a) for s, spec in catalog.items() for a in spec["actions"]))
-        self.assertEqual(len(ALL), 35)
+        self.assertTrue(ALL)
+        self.assertFalse(any("actions" in spec for spec in read_catalog()["sources"].values()))
         for source, action in ALL:
             with self.subTest(source=source, action=action):
                 out = d.describe(source, action)

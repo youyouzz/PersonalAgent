@@ -13,8 +13,9 @@ else:
     from cli_case import ROOT, CliTestCase
 
 sys.path[:0] = [str(ROOT), str(ROOT / "skills/shopping/scripts")]
-from core import platforms
+from core import preflight, platforms, receipts
 from core.catalog import load
+from sources.zhihu.cli import binary as zhihu_binary
 from evidence import prepare
 from comparison import compare
 del sys.path[:2]
@@ -36,6 +37,51 @@ class SourceBoundaryTest(CliTestCase):
     def cli(self, *args, data=None, fail=False):
         return self.command_json(ROOT / "agent.py", *args, stdin=json.dumps(data), expected=2 if fail else 0)
 
+    def test_supplementary_attempts_must_explain_their_outcome(self):
+        first = {"code": 0, "data": {"total": 1, "merged_by_type": {
+            "quark": [{"url": "https://pan.quark.cn/s/fixture01", "note": "示例"}]}}}
+        result = platforms.normalize("pansou", "search", SEARCH, "pansou-api",
+                                     receipts.ReadAttempts((first, {"error": "RATE_LIMITED"})))
+        platforms.validate_result(result)
+        ok, blocked = result["attempts"]
+        for attempts in ([ok], [blocked, ok], [ok, ok], [ok, blocked, blocked],
+                         [ok, dict(blocked, via="manual")], [ok, dict(blocked, code="TIMEOUT")]):
+            with self.subTest(attempts=attempts), self.assertRaises(ValueError):
+                platforms.validate_result(dict(result, attempts=attempts))
+        with self.assertRaises(ValueError):
+            platforms.validate_result(dict(result, error=None))
+        bad_row = {"code": 0, "data": {"total": 1, "merged_by_type": {"quark": [{}]}}}
+        empty = {"code": 0, "data": {"total": 0}}
+        invalid = platforms.normalize("pansou", "search", SEARCH, "pansou-api",
+                                      receipts.ReadAttempts((bad_row, empty)))
+        self.assertEqual(platforms.validate_result(invalid)["status"], "failed")
+        other = platforms.normalize("taobao", "sku", PARAMS, "opencli", SKUS)
+        with self.assertRaises(ValueError):
+            platforms.validate_result(dict(other, attempts=other["attempts"] * 2))
+
+    def test_pansou_checks_combined_counts_and_real_reads(self):
+        def page(key):
+            return {"code": 0, "data": {"total": 1, "merged_by_type": {
+                "quark": [{"url": "https://pan.quark.cn/s/" + key, "note": "示例"}]}}}
+
+        first = page("fixture01")
+        for second, limit, expected in ((first, 20, "ok"), (page("fixture02"), 1, "partial")):
+            batch = receipts.ReadAttempts((first, second))
+            result = platforms.normalize("pansou", "search", dict(SEARCH, limit=limit), "pansou-api", batch)
+            self.assertEqual(platforms.validate_result(result)["status"], expected)
+            changed = dict(result, status="partial", missing=["search"]) if expected == "ok" else \
+                dict(result, status="ok", missing=[])
+            with self.assertRaises(ValueError):
+                platforms.validate_result(changed)
+            del changed["collected"]
+            with self.assertRaises(ValueError):
+                platforms.validate_result(changed)
+        for code in ("SKIPPED", "SOURCE_STOPPED"):
+            with patch("sources.pansou.client._call", return_value=({"error": {"code": code}}, None)):
+                result = platforms.execute("pansou", "search", SEARCH, "pansou-api")
+            self.assertEqual(platforms.validate_result(result)["status"], "failed")
+            self.assertEqual(len(result["attempts"]), 1)
+
     def test_runtime_and_catalog_agree(self):
         catalog = load()
         for name in platforms.SOURCES:
@@ -54,17 +100,17 @@ class SourceBoundaryTest(CliTestCase):
         tool.parent.mkdir(parents=True)
         tool.touch()
         manifest = package / "cli-manifest.json"
-        with patch.object(platforms.shutil, "which", return_value=str(tool)), \
-                patch.object(platforms.subprocess, "run", side_effect=AssertionError("unexpected tool")):
-            self.assertIsNone(platforms._opencli_reads("taobao"))
+        with patch.object(preflight.shutil, "which", return_value=str(tool)), \
+                patch.object(subprocess, "run", side_effect=AssertionError("unexpected tool")):
+            self.assertIsNone(preflight._opencli_reads("taobao"))
             manifest.write_text(json.dumps([{"site": "taobao", "name": "detail", "access": "read"},
                                             {"site": "taobao", "name": "sku", "access": "write"}]))
-            self.assertEqual(platforms._opencli_reads("taobao"), ["detail"])
+            self.assertEqual(preflight._opencli_reads("taobao"), ["detail"])
             result = platforms.execute("taobao", "sku", PARAMS, "opencli")
             self.assertEqual(result["error"]["code"], "TOOL_UNAVAILABLE")
 
     def test_only_declared_capabilities_and_no_implicit_calls(self):
-        with patch.object(platforms.subprocess, "run", side_effect=AssertionError("unexpected tool")):
+        with patch.object(subprocess, "run", side_effect=AssertionError("unexpected tool")):
             for name in platforms.SOURCES:
                 for action, example in platforms.adapter(name).DESCRIBE["example"].items():
                     self.assertEqual(platforms.plan(name, action, example, [])["steps"], [])
@@ -146,8 +192,8 @@ class SourceBoundaryTest(CliTestCase):
         for name in ("add-cart", "login", "whoami", "delete"):
             step["argv"][2] = name
             self.cli(*check, data=step, fail=True)
-        with patch.object(platforms, "_opencli_reads", return_value=["search", "add-cart"]), \
-                patch.object(platforms.subprocess, "run", side_effect=AssertionError("unexpected call")):
+        with patch.object(preflight, "_opencli_reads", return_value=["search", "add-cart"]), \
+                patch.object(subprocess, "run", side_effect=AssertionError("unexpected call")):
             self.assertEqual(platforms.execute("taobao", "cart", {}, "opencli")["error"]["code"],
                              "TOOL_UNAVAILABLE")
 
@@ -233,7 +279,7 @@ class SourceBoundaryTest(CliTestCase):
         with patch.dict(os.environ, {"HOME": str(self.tmp), "PATH": str(self.tmp)}, clear=True):
             decoy = self.tmp / "zhihu-cli"
             decoy.touch(mode=0o700)
-            self.assertIsNone(platforms._zhihu_binary())
+            self.assertIsNone(zhihu_binary())
             for platform, variables, directory in (
                 ("darwin", {}, "Library/Application Support/zhihu-cli"),
                 ("linux", {}, ".local/share/zhihu-cli"),
@@ -245,13 +291,13 @@ class SourceBoundaryTest(CliTestCase):
                     binary = self.tmp / directory / "current/zhihu-cli"
                     binary.parent.mkdir(parents=True)
                     binary.touch(mode=0o600)
-                    self.assertIsNone(platforms._zhihu_binary())
+                    self.assertIsNone(zhihu_binary())
                     binary.chmod(0o700)
-                    self.assertEqual(platforms._zhihu_binary(), str(binary))
+                    self.assertEqual(zhihu_binary(), str(binary))
                     os.environ["PERSONAL_AGENT_ZHIHU_CLI"] = ""
-                    self.assertIsNone(platforms._zhihu_binary())
+                    self.assertIsNone(zhihu_binary())
                     os.environ["PERSONAL_AGENT_ZHIHU_CLI"] = str(decoy)
-                    self.assertEqual(platforms._zhihu_binary(), str(decoy))
+                    self.assertEqual(zhihu_binary(), str(decoy))
 
     def test_official_cli_requires_trusted_path_and_metered_opt_in(self):
         self.env["PERSONAL_AGENT_ZHIHU_CLI"] = ""
@@ -266,6 +312,27 @@ class SourceBoundaryTest(CliTestCase):
         self.env["PERSONAL_AGENT_ZHIHU_CLI"] = str(tool)
         result = self.cli(*cmd, "--allow-metered")
         self.assertEqual(result["items"][0]["scope"], "summary")
+
+    def test_nested_results_cannot_hide_a_refusal(self):
+        for wrapped in ({"code": "RATE_LIMITED", "result": {"content": []}},
+                        {"ok": False, "result": {"error": {"code": "RATE_LIMITED"}}},
+                        {"error": "BAD_INPUT", "result": {"error": "RATE_LIMITED"}},
+                        {"result": {"error": {"code": "RATE_LIMITED"}}}):
+            out = platforms.normalize("zhihu", "search", SEARCH, "zhihu-mcp", wrapped)
+            self.assertEqual(platforms.validate_result(out)["status"], "blocked")
+            self.assertEqual(out["error"], {"code": "RATE_LIMITED"})
+
+    def test_metered_optional_reader_needs_authorization_before_fetching(self):
+        module = platforms.adapter("wikidata")
+        via = "wikidata-mcp"
+        reader = module.OPTIONAL_READERS[via]
+        with patch.dict(module.DESCRIBE["paths"][via], quota="test_quota"), \
+                patch.object(reader, "fetch_call", return_value={"error": "TIMEOUT"}) as fetch:
+            with self.assertRaisesRegex(ValueError, "allow-metered"):
+                platforms.execute("wikidata", "search", SEARCH, via)
+            fetch.assert_not_called()
+            platforms.execute("wikidata", "search", SEARCH, via, allow_metered=True)
+            fetch.assert_called_once()
 
     def test_zhihu_preserves_read_depth_and_strips_tracking(self):
         url = "https://www.zhihu.com/question/123456/answer/345678"
@@ -285,6 +352,48 @@ class SourceBoundaryTest(CliTestCase):
         for rc, code in ((3, "NEED_LOGIN"), (4, "QUOTA_EXCEEDED"), (5, "TIMEOUT")):
             self.assertEqual(platforms.normalize("zhihu", "search", SEARCH, "zhihu-cli", None,
                                                  exit_code=rc)["error"]["code"], code)
+
+    def test_zhihu_rechecks_answer_membership_on_batch_import(self):
+        question = "https://www.zhihu.com/question/123456"
+        other = "https://www.zhihu.com/question/999999"
+        answer = question + "/answer/345678"
+        receipt = platforms.normalize("zhihu", "answers", {"target": question}, "host.browser", [{"url": answer}])
+        self.assertEqual(prepare([receipt])["reading"][0]["url"], answer)
+        item = receipt["items"][0]
+        for changed in (dict(item, url=other + "/answer/345678"),
+                        dict(item, url=question, key="zhihu:question:123456"),
+                        dict(item, url="https://www.zhihu.com/answer/345678", question="123456"),
+                        dict(item, scope="body"), dict(item, cites=other)):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                prepare([dict(receipt, items=[changed])])
+        short = platforms.normalize("zhihu", "answers", {"target": answer}, "zhihu-cli",
+                                    [{"Url": "https://www.zhihu.com/answer/345678"}])
+        self.assertEqual(prepare([short])["reading"][0]["key"], item["key"])
+        for result in (receipt, short):
+            with self.assertRaises(ValueError):
+                prepare([dict(result, input=dict(result["input"], target=other))])
+        del short["items"][0]["question"]
+        with self.assertRaises(ValueError):
+            prepare([short])
+        data = {"url": answer, "excerpts": ["正文"]}
+        read = platforms.normalize("zhihu", "read", {"target": answer}, "manual", data)
+        with self.assertRaises(ValueError):
+            prepare([dict(read, input={"target": other + "/answer/345678"})])
+        with self.assertRaises(ValueError):
+            platforms.normalize("zhihu", "read", {"target": other + "/answer/345678"}, "manual", data)
+        for via in ("manual", "host.browser"):
+            short_url = "https://www.zhihu.com/answer/345678"
+            with self.assertRaises(ValueError):
+                platforms.normalize("zhihu", "read", {"target": answer}, via, dict(data, url=short_url))
+            short_read = platforms.normalize("zhihu", "read", {"target": short_url}, via, dict(data, url=short_url))
+            with self.assertRaises(ValueError):
+                prepare([dict(short_read, input={"target": answer})])
+            read = platforms.normalize("zhihu", "read", {"target": "https://www.zhihu.com/answer/345678"},
+                                       via, dict(data, excerpts=["第一段", "第二段"]))
+            self.assertEqual(len(prepare([read])["reading"]), 2)
+            read["items"][1]["url"] = other + "/answer/345678"
+            with self.assertRaises(ValueError):
+                prepare([read])
 
     def test_receipt_identity(self):
         result = platforms.normalize("taobao", "sku", PARAMS, "opencli", SKUS)
@@ -347,10 +456,10 @@ class SourceBoundaryTest(CliTestCase):
         self.assertEqual(checked, {"reddit", "x", "bilibili", "youtube"})
 
     def test_external_tool_failure_is_structured(self):
-        with patch.object(platforms.subprocess, "run", side_effect=subprocess.TimeoutExpired([], 1)):
+        with patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired([], 1)):
             result = platforms.execute("taobao", "detail", PARAMS, "opencli")
             self.assertEqual(result["error"]["code"], "TIMEOUT")
-        with patch.object(platforms.subprocess, "run", return_value=subprocess.CompletedProcess([], 77, b"not json")):
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 77, b"not json")):
             result = platforms.execute("taobao", "detail", PARAMS, "opencli")
             self.assertEqual(result["status"], "blocked")
 

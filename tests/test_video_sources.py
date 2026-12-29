@@ -13,7 +13,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from core import platforms, video
+from core import preflight, platforms, video
 from core.catalog import load
 from sources.bilibili import adapter as bl
 from sources.youtube import adapter as yt
@@ -415,12 +415,12 @@ class PlatformBoundaryTest(unittest.TestCase):
         rows = subtitle_rows([(0, 2, "字幕")], track="cc", lang="zh-CN")
         done = subprocess.CompletedProcess([], 0, json.dumps({"ok": True, "data": rows}).encode())
         argv = next(r["argv"] for r in bl.routes("read", {"target": BL_P2}) if r["via"] == "opencli")
-        with mock.patch.object(platforms, "_opencli_reads", return_value=["search", "subtitle"]), \
-                mock.patch.object(platforms.subprocess, "run", return_value=done) as run:
+        with mock.patch.object(preflight, "_opencli_reads", return_value=["search", "subtitle"]), \
+                mock.patch.object(subprocess, "run", return_value=done) as run:
             result = platforms.execute("bilibili", "read", {"target": BL_P2}, "opencli", media_blocked=True)
         self.assertEqual(run.call_args.args[0], argv)
         self.assertEqual((result["status"], result["items"][0]["track"]), ("ok", "uploaded"))
-        with mock.patch.object(platforms.subprocess, "run", side_effect=AssertionError("unexpected tool")):
+        with mock.patch.object(subprocess, "run", side_effect=AssertionError("unexpected tool")):
             for source, action, params, via in (("youtube", "read", {"target": YT}, "manual"),
                                                 ("bilibili", "read", {"target": BV}, "manual"),
                                                 ("bilibili", "search", {"query": "键盘"}, "host.websearch"),

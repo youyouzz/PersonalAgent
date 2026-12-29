@@ -56,4 +56,4 @@ python3 -B agent.py skill search plan --local --intent personal
 - 检查 `coverage` 和 `missing`。缺分页信息视为未知，达到条数上限不自动触发补搜。标题、摘要、索引与读过原文分开。以原始出处作答，简述实际覆盖和重要缺口。
 - Telegram 默认走搜索群，`--have` 加 `telegram-bot`。先请用户在群里发关键词，等用户说发了再收取，不代发、不登录个人账号、不入群。单条公开帖子都可用 `python3 -B agent.py source telegram run --via telegram-web --action read --target 链接` 匿名读原文。
 - 改用网页索引找 Telegram 时，不连续翻页批量抓取。结果常指向 `t.me/s/频道?before=编号` 这样的整页，先打开找到对应帖子，再引用 `https://t.me/频道/编号`。用户指定公开频道时，可由宿主打开 `https://t.me/s/频道?q=关键词` 在频道内查找。索引覆盖不全，私密群和部分新帖搜不到。本地生活类话题常混入色情、赌博等广告频道，直接略过。转载内容回到原始出处核对。
-- 需要跨引擎去重时，把这一轮的 `result` 回执组成 JSON 数组交给 `python3 -B agent.py skill search merge` 的标准输入。只接受 Wikidata 的 `search` 回执和宿主网页的 `{"source":"host.websearch","urls":["https://example.org/article"]}`。链接对应的 `observations` 是从零开始的输入序号。相同链接合并，不同链接的转载、预印本和正式版仍需按原始出处人工归并。属性声明、同名不同实体分别核实。
+- 需要跨引擎去重时，把这一轮的 `result` 回执组成 JSON 数组交给 `python3 -B agent.py skill search merge` 的标准输入。只接受 Wikidata 的 `search` 回执和宿主网页的 `{"source":"host.websearch","urls":["https://example.org/article"]}`。链接对应的 `observations` 是从零开始的输入序号。去重时保留商品编号、淘宝规格和 B 站分 P，清除追踪和会话参数。遇到重复编号或无法判断用途的参数会拒绝合并，先核实公开原文链接，勿直接删参数。不同链接的转载、预印本和正式版仍需按原始出处人工归并。属性声明、同名不同实体分别核实。

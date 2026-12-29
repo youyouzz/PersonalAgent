@@ -1,18 +1,30 @@
 """Turn source receipts into editable drafts. Never infer a purchase decision from a card."""
 
-from core.platforms import BLOCK, timestamp, validate_result
+from core.adapters import get_adapter
+from core.catalog import read_catalog
+from core.platforms import timestamp
 from core.receipts import checked_results
-from sources.xiaohongshu import xhs_source
 from comparison import MARKETS, WHOLESALE, product_key, text
 
 
 def prepare(results):
-    validators = {s: (validate_result, BLOCK) for s in (*MARKETS, "zhihu", "reddit", "x")}
-    validators["xiaohongshu"] = (xhs_source.validate_result, xhs_source.BLOCK)
+    allowed = read_catalog()["skills"]["shopping"]["sources"]
+    validators = {}
+    results = list(results)
+    for raw in results:
+        source = raw.get("source") if isinstance(raw, dict) else None
+        if source in allowed and source not in validators:
+            adapter = get_adapter(source)
+            validators[source] = (adapter.validate_result, adapter.blocked)
     drafts, coverage, reading, samples = {}, [], [], []
     for r in checked_results(results, validators):
         src = r["source"]
         coverage.append({k: r[k] for k in ("source", "action", "status", "via", "missing", "error")})
+        if src == "xiaohongshu":
+            from sources.xiaohongshu import xhs_source
+            # Keep the association even when several reads target the same note.
+            coverage[-1].update({k: r[k] for k in (*xhs_source.PART_FIELDS, "attempts") if k in r})
+            coverage[-1]["reading_refs"] = list(range(len(reading), len(reading) + len(r["items"])))
         coverage[-1].update(r.get("coverage", {}))
         if r["action"] not in ("search", "cart"):
             coverage[-1]["target"] = r["input"].get("target") or r["input"].get("key")

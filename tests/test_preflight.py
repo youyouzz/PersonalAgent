@@ -5,13 +5,14 @@ import os
 from pathlib import Path
 import socket
 import sys
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from core import platforms
+from core import preflight, platforms
 from sources.youtube import captions as youtube_captions
 del sys.path[0]
 
@@ -35,12 +36,12 @@ class PreflightTest(unittest.TestCase):
         self.tool.touch()
         self.manifest = self.tmp / "opencli/cli-manifest.json"
         self.which = {"opencli": str(self.tool)}
-        for target, name in ((platforms.subprocess, "run"), (platforms.subprocess, "Popen"),
+        for target, name in ((subprocess, "run"), (subprocess, "Popen"),
                              (socket, "socket"), (socket, "create_connection")):
             p = patch.object(target, name, side_effect=_no_tools)
             p.start()
             self.addCleanup(p.stop)
-        p = patch.object(platforms.shutil, "which", side_effect=lambda name: self.which.get(name))
+        p = patch.object(preflight.shutil, "which", side_effect=lambda name: self.which.get(name))
         p.start()
         self.addCleanup(p.stop)
         env = patch.dict(os.environ, {"HOME": str(self.tmp), "PERSONAL_AGENT_ZHIHU_CLI": ""})
@@ -51,8 +52,8 @@ class PreflightTest(unittest.TestCase):
         self.manifest.write_text(json.dumps([{"site": s, "name": n, "access": a} for s, n, a in rows]))
 
     def test_default_plan_is_unchanged_and_never_probes(self):
-        with patch.object(platforms, "local_check", side_effect=_no_tools), \
-                patch.object(platforms.shutil, "which", side_effect=_no_tools):
+        with patch.object(preflight, "local_check", side_effect=_no_tools), \
+                patch.object(preflight.shutil, "which", side_effect=_no_tools):
             out = platforms.plan("taobao", "sku", SKU, ["opencli,host.browser"])
         self.assertEqual(set(out), {"source", "action", "steps", "unavailable"})
         self.assertEqual(out["steps"], platforms.routes("taobao", "sku", SKU))

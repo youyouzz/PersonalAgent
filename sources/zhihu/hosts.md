@@ -68,6 +68,7 @@ CLI 成功时，把 stdout 的 JSON 原样交回，也可以只交 `Items` 数�
 | `scope` | `summary` 或 `body`，必有 |
 | `key` | 稳定标识，如 `zhihu:answer:200000001`、`zhihu:article:…`、`zhihu:question:…`，必有 |
 | `title` | 标题。回答摘要没有标题 |
+| `question` | 仅当官方 CLI 的回答摘要给出 `/answer/<编号>` 短链接时，保留请求的问题编号。缺少此字段的旧短链接回执需重新整理。浏览器和手动材料须使用带问题编号的完整回答链接 |
 | `excerpt` | 摘要不超过 120 字，原文摘录不超过 140 字 |
 | `date` | 接口给出的发布或更新时间，或页面显示的日期，按北京时间写 `YYYY-MM-DD` |
 

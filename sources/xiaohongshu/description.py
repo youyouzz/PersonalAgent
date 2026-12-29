@@ -8,6 +8,7 @@ from sources.xiaohongshu.xhs_source import (ACTIONS, DEFAULT_LIMIT, MAX_COMMENT_
 from sources.xiaohongshu.xhs_tools import PREFERENCE
 
 SCOPE = {action: list(SCOPES[action]) for action in ACTIONS}
+SEARCH_SORT = "comprehensive"
 _UNSIGNED = "读帖要用搜索结果给出的带 xsec_token 的完整链接。只有站内路径或缺签名时，只能走浏览器或视觉"
 
 DESCRIBE = {
@@ -26,7 +27,8 @@ def describe_params(action):
         return {
             "query": {"required": True, "type": "string", "min_length": 1, "max_length": MAX_QUERY,
                       "means": "单行关键词，不含链接、联系方式或账号提及"},
-            "sort": {"required": False, "type": "string", "default": SORTS[0], "choices": list(SORTS)},
+            "sort": {"required": False, "type": "string", "default": SEARCH_SORT, "choices": list(SORTS),
+                     "means": "跨平台计划默认综合排序，独立 route 命令默认按最新排序"},
             "limit": {"required": False, "type": "integer", "default": DEFAULT_LIMIT, "min": 1,
                       "max": MAX_ITEMS["search"],
                       "means": "OpenCLI 读取的笔记卡片数"}}
