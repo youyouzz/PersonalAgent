@@ -2,8 +2,8 @@
   "schema": "personal-agent/1",
   "knowledge_bases": {
     "life-library": {
-      "description": "P-LifeLibrary，用户的个人经验、收藏研究、理财与宏观经济、生活、健康和数码笔记",
-      "default_path": "./P-LifeLibrary",
+      "description": "P-Life，用户的个人经验、收藏研究、理财与宏观经济、生活、健康和数码笔记",
+      "default_path": "./P-Life",
       "env": "PERSONAL_AGENT_LIFE_LIBRARY",
       "guide": "README.md",
       "mode": "read-only"

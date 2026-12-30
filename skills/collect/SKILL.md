@@ -1,6 +1,6 @@
 ---
 name: collect
-description: 把链接、帖子、摘录、图片或讨论整理成带出处的笔记。对照 P-LifeLibrary 查重和预览差异，明确要求入库后维护标签、摘要和索引。适合“存进知识库”“和旧笔记比多了什么”。只查旧资料用 recall，核查争议用 investigate，对话交接用 wrap-up。
+description: 把链接、帖子、摘录、图片或讨论整理成带出处的笔记。对照 P-Life 查重和预览差异，明确要求入库后维护标签、摘要和索引。适合“存进知识库”“和旧笔记比多了什么”。只查旧资料用 recall，核查争议用 investigate，对话交接用 wrap-up。
 ---
 
 # 整理收藏

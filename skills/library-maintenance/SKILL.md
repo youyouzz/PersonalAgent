@@ -1,6 +1,6 @@
 ---
 name: library-maintenance
-description: 只读体检 P-LifeLibrary，检查标签与摘要缺失、重复标签、目录索引一致性、断链、重复、导航遗漏和日期问题。适合“检查一下知识库”“哪些笔记该复核了”。修复先给预览，用户明确授权后按 collect 局部修改。查询内容用 recall。
+description: 只读体检 P-Life，检查标签与摘要缺失、重复标签、目录索引一致性、断链、重复、导航遗漏和日期问题。适合“检查一下知识库”“哪些笔记该复核了”。修复先给预览，用户明确授权后按 collect 局部修改。查询内容用 recall。
 ---
 
 # 知识库体检
@@ -9,7 +9,7 @@ description: 只读体检 P-LifeLibrary，检查标签与摘要缺失、重复�
 
 ## 定位与运行
 
-- 只在用户要求检查或维护知识库时运行。按[个人生活知识库规则](../../AGENTS.md#个人生活知识库)定位原库。脚本读取仓库根目录 [catalog.json](../../catalog.json) 的 `life-library` 配置。`PERSONAL_AGENT_LIFE_LIBRARY` 设为绝对路径时只用它，否则用仓库根目录下的 `./P-LifeLibrary`，可以是软链接。用户指定了别的库时加 `--library 绝对路径`。
+- 只在用户要求检查或维护知识库时运行。按[个人生活知识库规则](../../AGENTS.md#个人生活知识库)定位原库。脚本读取仓库根目录 [catalog.json](../../catalog.json) 的 `life-library` 配置。`PERSONAL_AGENT_LIFE_LIBRARY` 设为绝对路径时只用它，否则用仓库根目录下的 `./P-Life`，可以是软链接。用户指定了别的库时加 `--library 绝对路径`。
 - 运行 `python3 -B scripts/audit.py`。路径不是绝对路径、目录打不开或根目录没有 `README.md` 时直接报错，不回退到其他库。照实说明原因，请用户确认路径，不自行换用其他目录。
 - 日期以今天为基准，文件里最近的日期早于 365 天前就列为久未复核。用户给了时限时用 `--stale-days` 调整，需要固定基准日时加 `--today YYYY-MM-DD`。每类结果默认列 50 条，总数见 `counts`，要看更多时调大 `--max-items`。
 - 脚本先读导航，再读库内的普通文件。不跟随任何软链接，不读库外文件，不联网，不写文件。输出只含库内相对路径、行号、日期和计数，不含正文和绝对路径。

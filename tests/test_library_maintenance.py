@@ -184,9 +184,9 @@ class LibraryMaintenanceTest(unittest.TestCase):
         repo = self.tmp / "repo"
         repo.mkdir()
         catalog = {"schema": "personal-agent/1", "knowledge_bases": {"life-library": {
-            "default_path": "./P-LifeLibrary", "env": ENV, "guide": "README.md"}}}
+            "default_path": "./P-Life", "env": ENV, "guide": "README.md"}}}
         (repo / "catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
-        (repo / "P-LifeLibrary").symlink_to(self.lib, target_is_directory=True)
+        (repo / "P-Life").symlink_to(self.lib, target_is_directory=True)
         other = write_library(self.tmp / "other", {"README.md": "# 另一个库\n"})
         self.assertEqual(audit.locate(None, {}, repo), (str(self.lib.resolve()), "default", "README.md"))
         self.assertEqual(audit.locate(None, {ENV: ""}, repo)[1], "default")
@@ -205,7 +205,7 @@ class LibraryMaintenanceTest(unittest.TestCase):
                 with self.assertRaises(audit.LibraryError) as caught:
                     audit.locate(option, environ, repo)
                 self.assertNotIn(str(self.tmp), str(caught.exception))
-        (repo / "P-LifeLibrary").unlink()
+        (repo / "P-Life").unlink()
         with self.assertRaises(audit.LibraryError):
             audit.locate(None, {}, repo)
 

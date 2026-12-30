@@ -16,6 +16,6 @@
 
 ## 个人生活知识库
 
-- 回顾旧观点、讨论选购、生活决策或个人偏好时，先按 [recall](skills/recall/SKILL.md) 查 P-LifeLibrary。只看指定材料、笔记或任务历史时不扩展范围。回顾已有金融笔记只定位和解释原文。
-- 按 `catalog.json` 的 `knowledge_bases.life-library` 定位，优先使用 `PERSONAL_AGENT_LIFE_LIBRARY` 指定的绝对路径，默认用仓库根目录的 `./P-LifeLibrary`。先读库内 `README.md`，按需回读原文。区分亲身经验、收藏和当前事实。
+- 回顾旧观点、讨论选购、生活决策或个人偏好时，先按 [recall](skills/recall/SKILL.md) 查 P-Life。只看指定材料、笔记或任务历史时不扩展范围。回顾已有金融笔记只定位和解释原文。
+- 按 `catalog.json` 的 `knowledge_bases.life-library` 定位，优先使用 `PERSONAL_AGENT_LIFE_LIBRARY` 指定的绝对路径，默认用仓库根目录的 `./P-Life`。先读库内 `README.md`，按需回读原文。区分亲身经验、收藏和当前事实。
 - 仅在用户明确要求更新知识库时按 [collect](skills/collect/SKILL.md) 修改原库、维护元数据并刷新索引。笔记、附件和真实索引留在原库。

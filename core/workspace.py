@@ -154,6 +154,65 @@ def _encode(events, schema):
     return data, final
 
 
+def _replace(dfd, filename, key, data):
+    temp = f".{key}.{secrets.token_hex(8)}.tmp"
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _FILE, 0o600, dir_fd=dfd)
+    try:
+        with os.fdopen(fd, "wb") as file:
+            file.write(data)
+            file.flush()
+            _sync(file.fileno())
+        os.replace(temp, filename, src_dir_fd=dfd, dst_dir_fd=dfd)
+    except BaseException:
+        try:
+            os.unlink(temp, dir_fd=dfd)
+        except OSError:
+            pass
+        raise
+    _sync_dir(dfd)
+
+
+def write_private_json(directory, filename, produce, *, max_bytes):
+    """Serialize production and atomic replacement in a dedicated, private local directory."""
+    if not filename or Path(filename).name != filename or filename.startswith("."):
+        raise ValueError("摘要文件名无效")
+    directory.mkdir(mode=0o700, exist_ok=True)
+    dfd = os.open(directory, _DIR)
+    try:
+        if _owned(dfd, stat.S_ISDIR).st_mode & 0o077:
+            raise ValueError("摘要目录权限应为 0700")
+        # Lock before reading the source, so a slower earlier export cannot overwrite a later one.
+        fcntl.flock(dfd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            st = os.stat(filename, dir_fd=dfd, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            if (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or
+                    st.st_uid != os.geteuid() or st.st_mode & 0o077):
+                raise ValueError("已有摘要须为本人独占的普通文件")
+        # The directory lock covers every export here. Sweep only interrupted writes
+        # with our exact name, mode, ownership and link count. Never follow links.
+        for name in os.listdir(dfd):
+            if not re.fullmatch(r"\.snapshot\.[0-9a-f]{16}\.tmp", name):
+                continue
+            try:
+                st = os.stat(name, dir_fd=dfd, follow_symlinks=False)
+                if (stat.S_ISREG(st.st_mode) and st.st_uid == os.geteuid() and
+                        st.st_nlink == 1 and stat.S_IMODE(st.st_mode) == 0o600):
+                    os.unlink(name, dir_fd=dfd)
+            except FileNotFoundError:
+                pass
+        snapshot = produce()
+        data = _dumps(snapshot)
+        if not data or len(data) > max_bytes:
+            raise ValueError("摘要过大或格式无效，未替换")
+        _replace(dfd, filename, "snapshot", data)
+        return snapshot
+    finally:
+        os.close(dfd)
+
+
 class Store:
     def __init__(self, task, profile="default", *, skill, schema, root=None):
         self.skill = _segment(skill, "技能名")
@@ -297,21 +356,7 @@ class Store:
         return events
 
     def _write(self, dfd, data):
-        temp = f".{self._key}.{secrets.token_hex(8)}.tmp"
-        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _FILE, 0o600, dir_fd=dfd)
-        try:
-            with os.fdopen(fd, "wb") as file:
-                file.write(data)
-                file.flush()
-                _sync(file.fileno())
-            os.replace(temp, self._filename, src_dir_fd=dfd, dst_dir_fd=dfd)
-        except BaseException:
-            try:
-                os.unlink(temp, dir_fd=dfd)
-            except OSError:
-                pass
-            raise
-        _sync_dir(dfd)
+        _replace(dfd, self._filename, self._key, data)
 
     def _remove(self, dfd):
         try:

@@ -8,6 +8,7 @@ __pycache__/
 *.db
 .private/
 /data/
+/工作台摘要/
 
 # Secrets, keys and login state. Keep real values out of the repo.
 .env
@@ -63,7 +64,8 @@ config.local.*
 .idea/
 
 # Personal records and real screenshots never belong in the repo.
-/P-LifeLibrary
+# Private local workspaces and their symlinks (P-Life, P-Hub).
+/P-*
 screenshots/
 Screenshot*
 屏幕截图*

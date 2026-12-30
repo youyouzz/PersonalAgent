@@ -28,6 +28,7 @@
 
 - **普通巡查**查看获准项目的 Git 活动、文件夹修改时间和 T3 任务状态，不读聊天正文。
 - **明确要求看近期回复**时，先列出正在等你输入的任务，再从已结束任务的最后一条 Agent 回复中找待决定的问题，附原线程链接。默认范围是过去 24 小时，最多 10 条。
+- **工作台摘要**按明确授权分别导出一个项目的个人跟进或本机活动，详见[总管导出说明](skills/chief/SKILL.md#工作台摘要)。本机摘要留在忽略提交的 `工作台摘要/` 中，不会随日常查询自动生成。
 - **定时巡查**可交给 T3 Code 执行同一句提示。PA 不启动后台服务，也不自动创建日程。
 
 ## 本机命令
@@ -75,11 +76,11 @@ python3 -B agent.py skill xhs-rent rank --today 2026-12-18 --budget 5600 < tests
 
 ### 个人生活知识库
 
-长期笔记、附件和真实索引留在仓库外的 P-LifeLibrary，按[知识库规则](AGENTS.md#个人生活知识库)访问。优先使用 `PERSONAL_AGENT_LIFE_LIBRARY` 指定的绝对路径，默认入口是 Git 忽略的 `./P-LifeLibrary`。原库与 PA 同级时可在仓库根目录创建入口。
+长期笔记、附件和真实索引留在仓库外的 P-Life，按[知识库规则](AGENTS.md#个人生活知识库)访问。优先使用 `PERSONAL_AGENT_LIFE_LIBRARY` 指定的绝对路径，默认入口是 Git 忽略的 `./P-Life`。原库与 PA 同级时可在仓库根目录创建入口。
 
 ```sh
-if [ -f ../P-LifeLibrary/README.md ] && [ ! -e ./P-LifeLibrary ] && [ ! -L ./P-LifeLibrary ]; then
-  ln -s ../P-LifeLibrary ./P-LifeLibrary
+if [ -f ../P-Life/README.md ] && [ ! -e ./P-Life ] && [ ! -L ./P-Life ]; then
+  ln -s ../P-Life ./P-Life
 fi
 ```
 

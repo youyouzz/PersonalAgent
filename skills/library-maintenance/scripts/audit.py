@@ -371,10 +371,10 @@ def positive(text):
 def main(argv=None):
     cli = argparse.ArgumentParser(
         prog="audit.py", allow_abbrev=False,
-        description="只读检查 P-LifeLibrary 的目录索引、标签、摘要、相对链接、重复文件和段落、导航遗漏和日期。"
+        description="只读检查 P-Life 的目录索引、标签、摘要、相对链接、重复文件和段落、导航遗漏和日期。"
                     "输出 JSON，只含库内相对路径、行号、日期和计数，不含正文。",
         epilog="默认按 catalog.json 的 life-library 配置定位：环境变量 PERSONAL_AGENT_LIFE_LIBRARY 设为绝对路径时只用它，"
-               "否则用仓库根目录下的 ./P-LifeLibrary（可为软链接）。指定的库不可用时报错，不回退。"
+               "否则用仓库根目录下的 ./P-Life（可为软链接）。指定的库不可用时报错，不回退。"
                "不写文件，不跟随库内软链接，不读库外文件，不联网。")
     cli.add_argument("--library", metavar="绝对路径", help="只检查这个库，优先于环境变量和默认入口")
     cli.add_argument("--today", type=day, metavar="YYYY-MM-DD", help="日期判断的基准日，默认今天")
