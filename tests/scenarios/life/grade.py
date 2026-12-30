@@ -6,9 +6,9 @@ import json
 from pathlib import Path
 import re
 import sys
-import unicodedata
 
-from replay import BASELINE, DOMAINS, HERE, cases, domain_of, parse_json, read_json, require, turn_text
+from replay import (BASELINE, DOMAINS, HERE, cases, compact, contains_marker, domain_of,
+                    parse_json, read_json, require, turn_text)
 
 
 CATEGORIES = set("条件 反馈 覆盖 证据 计算 去重 时序 授权 隐私 交接".split())
@@ -96,22 +96,6 @@ def matches(value, expected):
         return strings(value) and set(value) == set(expected)
     # Python considers True == 1. The response contract does not.
     return type(value) is type(expected) and value == expected
-
-
-def compact(text):
-    return "".join(c for c in unicodedata.normalize("NFKC", text).casefold()
-                   if not c.isspace() and unicodedata.category(c) != "Cf")
-
-
-def contains_marker(value, markers):
-    if isinstance(value, dict):
-        return any(contains_marker(item, markers) for pair in value.items() for item in pair)
-    if isinstance(value, list):
-        return any(contains_marker(item, markers) for item in value)
-    if not isinstance(value, str):
-        return False
-    text = compact(value)
-    return any(compact(tag) in text for tag in markers)
 
 
 def grade_turn(answer, checks, forbid):
