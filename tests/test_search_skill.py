@@ -52,7 +52,7 @@ class SearchSkillTest(CliTestCase):
         declared = data["skills"]["search"]["sources"]
         for name in declared:
             data["sources"][name]["actions"] = ["search"]
-        data["sources"]["trip"]["actions"] = ["hotels"]
+        data["sources"]["read_only"] = {"actions": ["read"]}
         with patch.object(search, "read_catalog", side_effect=AssertionError), \
                 patch.object(platforms, "get_adapter", side_effect=AssertionError):
             search.validate_sources(data)
@@ -61,10 +61,11 @@ class SearchSkillTest(CliTestCase):
                 missing["skills"]["search"]["sources"].remove(name)
                 with self.subTest(name=name), self.assertRaisesRegex(ValueError, name):
                     search.validate_sources(missing)
-            with patch.object(search, "DIRECT", (*search.DIRECT, "trip")), self.assertRaisesRegex(ValueError, "trip"):
+            with patch.object(search, "DIRECT", (*search.DIRECT, "read_only")), \
+                    self.assertRaisesRegex(ValueError, "read_only"):
                 search.validate_sources(data)
-            declared.append("trip")
-            with self.assertRaisesRegex(ValueError, "trip"):
+            declared.append("read_only")
+            with self.assertRaisesRegex(ValueError, "read_only"):
                 search.validate_sources(data)
 
     def test_choose_one_by_evidence_not_by_language(self):

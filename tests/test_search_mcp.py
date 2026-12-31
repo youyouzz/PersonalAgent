@@ -74,6 +74,17 @@ class SearchMCPTest(unittest.TestCase):
             self.conn.getresponse.side_effect = [*handshake(), response(b": ping\n\n", stream=True)]
             self.assertEqual(self.search(), {"error": "TIMEOUT"})
 
+    def test_invalid_session_and_malformed_json_never_leak_response_details(self):
+        init = message(1, {"protocolVersion": mcp.PROTOCOL})
+        self.conn.getresponse.side_effect = [response(init, session="bad\r\nX-Header: PRIVATE")]
+        self.assertEqual(self.search(), {"error": "TOOL_ERROR"})
+        self.conn.request.assert_called_once()
+        self.reader.max_bytes = 256
+        for raw in (b"PRIVATE", b"x" * 257, message(1, {}),
+                    b'{"jsonrpc":"2.0","id":2,"error":{"code":500,"message":"PRIVATE"}}'):
+            self.conn.getresponse.side_effect = [*handshake(), response(raw)]
+            self.assertEqual(self.search(), {"error": "TOOL_ERROR"})
+
     def test_allowlist_no_credentials_and_no_http_redirect(self):
         for url in ("http://example.org/mcp", "https://test@example.org/mcp",
                     "https://example.org/mcp?key=secret", "https://example.org/mcp#secret"):

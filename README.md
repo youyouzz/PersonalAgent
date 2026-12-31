@@ -22,6 +22,16 @@
 
 经济分析、金融数据和投资研究由 FinQc 处理。平台清单、登录要求和参数见[目录](catalog.json)中各来源的 `guide`。
 
+### 在 T3 Code 中使用 Trip.com
+
+旅行查价由 Codex 直接调用 [Trip.com 插件](https://chatgpt.com/apps/trip-com/asdk_app_69c4d4163c8c819183a9bdcf6d2ac262)，无需在本仓库配置密钥或启动服务。用与该 Codex 实例相同的 ChatGPT 账号和工作区打开插件页，安装并连接。详见 [OpenAI 插件指南](https://learn.chatgpt.com/docs/plugins)。
+
+T3 Code 配有多个 Codex 实例时，先核对当前对话选中的实例。同一模型可以由不同账号提供。要更改当前对话的实例，等本轮回复结束后再切换。只检查连接时，可说「直接调用 Trip.com 的 `flight_tools_intro`，确认能读到指南，不查价」。
+
+查价示例「用 Trip.com 查下周五北京到上海的直飞机票，1 位成人，只查不订」。
+
+如果找不到工具，确认插件已启用，再用同一个 Codex 实例开新会话。如果工具返回 `USER_NOT_LOGGED_IN`，优先检查两端登录的账号、工作区和应用连接。插件已安装和网页能查价都不能证明当前会话已连接。[旅行技能](skills/travel/SKILL.md)说明了报价核对方法。
+
 ### 项目总管
 
 在 PA 里说“总管”看简报，也可以问“导出功能在哪个仓库？”或说“记一下，周五跟进演示”。按 [Chief 指南](skills/chief/SKILL.md) 登记项目后，无需在各仓库维护进度文件。

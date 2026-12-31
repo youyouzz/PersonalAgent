@@ -25,11 +25,6 @@
       "entry": "adapter.py",
       "guide": "hosts.md"
     },
-    "trip": {
-      "description": "携程集团 Trip.com 国际站，只读查询酒店、机票、火车票和租车报价",
-      "entry": "adapter.py",
-      "guide": "hosts.md"
-    },
     "xiaohongshu": {
       "description": "小红书站内搜索与读帖，按授权能力选择路径，校验只读调用和来源回执",
       "entry": "xhs_source.py",
@@ -162,11 +157,11 @@
       "sources": []
     },
     "travel": {
-      "description": "规划行程，核对酒店与交通报价、预约和备选安排",
+      "description": "规划行程、预约和备选安排，可用宿主的 Trip.com 插件查酒店、机票、火车票和租车",
       "entry": "SKILL.md",
       "guide": "SKILL.md",
       "knowledge_bases": ["life-library"],
-      "sources": ["trip", "xiaohongshu", "zhihu", "reddit", "x"]
+      "sources": ["xiaohongshu", "zhihu", "reddit", "x"]
     },
     "video-digest": {
       "description": "按标题找 B 站和 YouTube 视频，读完已有字幕后按主题总结",
